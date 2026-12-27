@@ -1,6 +1,7 @@
+import { GroupTitle, useLook } from "./lab-visual"
 // 车图、车标和背景共用一套取景手势。只有按下保存才生成成品，原图不会被反复裁切。
 import {
-  Button, DragGesture, HStack, Image, ImageRenderer, MagnifyGesture, ScrollView,
+  Button, DragGesture, GeometryReader, HStack, Image, ImageRenderer, MagnifyGesture, ScrollView,
   Slider, Spacer, Text, VStack, ZStack, useRef, useState,
 } from "scripting"
 import {
@@ -88,9 +89,11 @@ export function CropSheet({ request, data, onCancel, onSaved }: {
   onCancel: () => void
   onSaved: (kind: EditRequest["kind"], vin?: string) => void
 }) {
+  const ui = useLook()
   const { source, kind, vin, saved, backgrounds, reusingSource } = request
   const wall = kind === "wallpaper"
   const [variant, setVariant] = useState<WallpaperVariant>("wide")
+  const [previewSize, setPreviewSize] = useState<WallpaperVariant>("wide")
   const target: CropTarget = wall ? variant : kind
   const [crops, setCrops] = useState(() => ({
     small: limitCrop(source, "small", backgrounds?.small ?? CENTER),
@@ -106,9 +109,6 @@ export function CropSheet({ request, data, onCancel, onSaved }: {
   const crop = crops[target]
   const edit = (next: Crop) => setCrops(prev => ({ ...prev, [target]: next }))
   const layer = { source, target, crop }
-  const screen = Device.screen
-  const width = Math.min(screen.width - 40, target === "logo" ? 184 : target === "small" ? 272 : 364)
-  const height = width / CROP_RATIO[target]
   const save = async () => {
     if (saving.current) return
     saving.current = true
@@ -137,63 +137,110 @@ export function CropSheet({ request, data, onCancel, onSaved }: {
     }
     onSaved(kind, vin)
   }
+  const title = wall ? "组件背景" : kind === "car" ? "车辆图片" : "品牌标志"
+  const maxWidth = target === "logo" ? 196 : target === "small" ? 258 : 382
   return (
-    <VStack spacing={14} padding={{ horizontal: 18, top: 20 }} presentationDetents={["large"]}
-      presentationDragIndicator="visible" interactiveDismissDisabled={busy}>
-      <HStack>
-        <Button title="取消" action={onCancel} disabled={busy} />
-        <Spacer />
-        <Text font="headline">{wall ? "调整组件背景" : kind === "car" ? "调整车辆图片" : "调整车辆标志"}</Text>
-        <Spacer />
-        <Button title={busy ? "保存中" : "保存"} action={() => { void save() }}
+    <VStack spacing={0} frame={{ maxWidth: Infinity, maxHeight: Infinity }} presentationBackground={ui.background} tint={ui.accent}
+      presentationDetents={["large"]} presentationDragIndicator="visible" interactiveDismissDisabled={busy}>
+      <HStack spacing={6} padding={{ horizontal: 14, top: 10, bottom: 6 }} frame={{ maxWidth: 900 }}>
+        <Button title="取消" action={onCancel} disabled={busy} frame={{ minWidth: 44, minHeight: 44 }} />
+        <Spacer minLength={2} />
+        <Text font="headline" lineLimit={1} minScaleFactor={0.72}>{title}</Text>
+        <Spacer minLength={2} />
+        <Button title={busy ? "保存中" : "保存"} action={() => void save()} fontWeight="semibold"
           disabled={busy} buttonStyle="borderedProminent" />
       </HStack>
-      {error ? <Text font="caption" foregroundStyle="#FF453A">{error}</Text> : null}
-      {wall ? <SizePicker value={variant} onChange={setVariant} /> : null}
-      <ScrollView>
-        <VStack spacing={14} padding={{ bottom: 18 }} frame={{ maxWidth: Infinity }} disabled={busy}>
-          <CropStage key={target} layer={layer} width={width} onEdit={edit}>
-            {wall ? (
-              <DashboardPreview data={data} variant={variant} width={width} layer={layer} dim={dim} hideInfo={hideInfo} />
-            ) : (
-              <ZStack frame={{ width, height }} background={{ light: "#EAF2FF", dark: "#10233F" }}
-                clipShape={{ type: "rect", cornerRadius: 8 }} allowsHitTesting={false}>
-                <CroppedLayer {...layer} width={width} />
-              </ZStack>
-            )}
-          </CropStage>
-          <HStack spacing={8}>
-            <Image systemName="minus.magnifyingglass" foregroundStyle="secondaryLabel" />
-            <Slider min={minZoom(source, target)} max={MAX_ZOOM} step={0.01} value={crop.zoom}
-              label={<Text>图片缩放</Text>} labelsHidden
-              onChanged={value => edit(zoomCrop(source, target, crop, value))} />
-            <Image systemName="plus.magnifyingglass" foregroundStyle="secondaryLabel" />
-            <Text font="caption" monospacedDigit frame={{ width: 44 }}>{`${Math.round(crop.zoom * 100)}%`}</Text>
-          </HStack>
-          <HStack spacing={12}>
-            {wall ? (
-              <Button title={hideInfo ? "显示车况" : "只看背景"} action={() => setHideInfo(value => !value)} />
-            ) : (
-              <Button title="完整显示" action={() => edit({ ...CENTER, zoom: fitZoom(source, target) })} />
-            )}
-            {!wall ? <Button title="填满画框" action={() => edit(CENTER)} /> : null}
-            <Spacer />
-            <Button title="重置" action={() => edit(initialCrop(source, target))} />
-          </HStack>
-          {wall ? <DimPicker value={dim} onChange={setDim} /> : null}
-          <Text font="caption" foregroundStyle="secondaryLabel" frame={{ maxWidth: Infinity, alignment: "leading" }}>
-            {wall
-              ? "拖动背景，双指或滑杆缩放。两个尺寸可分别调整，保存时一起应用。"
-              : "拖动图片调整位置，双指或滑杆缩放。浅蓝或深蓝底色仅用于取景，留白会保留透明。"}
-          </Text>
-          {wall ? <ThemeTip title={data.activeTheme} /> : (
-            <VStack spacing={10} alignment="leading">
-              <Text font="headline">组件预览</Text>
-              <PreviewRow data={data} layer={layer} />
-            </VStack>
-          )}
-        </VStack>
-      </ScrollView>
+      {error ? <Text font="footnote" foregroundStyle={ui.warning}
+        padding={{ horizontal: 16, bottom: 8 }}>{error}</Text> : null}
+      {/* 标题与主操作保持可见。测量滚动容器外、扣除标题后的可用空间。 */}
+      <ZStack frame={{ maxWidth: Infinity, maxHeight: Infinity }}>
+        <GeometryReader>
+          {({ size }) => {
+            if (!(Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 32 && size.height > 0)) {
+              return <VStack />
+            }
+            const split = size.width >= 680
+            const pageWidth = Math.min(size.width - 32, split ? 868 : 520)
+            const paneWidth = split ? (pageWidth - 20) / 2 : pageWidth
+            const compact = paneWidth < 290
+            const maxHeight = Math.max(100, size.height * (split ? 0.75 : 0.65))
+            const width = Math.min(paneWidth, maxWidth, maxHeight * CROP_RATIO[target])
+            const height = width / CROP_RATIO[target]
+            const canvas = (
+              <VStack spacing={12} frame={{ width: paneWidth }}>
+                {wall ? <VStack frame={{ maxWidth: 390 }}>
+                  <SizePicker value={variant} onChange={setVariant} />
+                </VStack> : null}
+                <CropStage key={target} layer={layer} width={width} onEdit={edit}>
+                  {wall ? (
+                    <DashboardPreview data={data} variant={variant} width={width} layer={layer} dim={dim} hideInfo={hideInfo} />
+                  ) : (
+                    <ZStack frame={{ width, height }} background={ui.hero}
+                      clipShape={ui.insetShape} allowsHitTesting={false}>
+                      <CroppedLayer {...layer} width={width} />
+                    </ZStack>
+                  )}
+                </CropStage>
+                <Text font="footnote" foregroundStyle={ui.muted} multilineTextAlignment="center">
+                  {wall ? "拖动或捏合调整，两种尺寸一起保存。" : "拖动或捏合调整，留白区域导出时透明。"}
+                </Text>
+              </VStack>
+            )
+            const controls = (
+              <VStack spacing={14} frame={{ width: paneWidth }}>
+                <VStack spacing={6} padding={{ horizontal: compact ? 10 : 16, vertical: 12 }}
+                  frame={{ maxWidth: Infinity }} background={ui.panel} clipShape={ui.shape}>
+                  <HStack spacing={compact ? 5 : 8}>
+                    <Image systemName="minus.magnifyingglass" foregroundStyle={ui.muted} />
+                    <Slider min={minZoom(source, target)} max={MAX_ZOOM} step={0.01} value={crop.zoom}
+                      label={<Text>图片缩放</Text>} labelsHidden
+                      onChanged={value => edit(zoomCrop(source, target, crop, value))} />
+                    <Image systemName="plus.magnifyingglass" foregroundStyle={ui.muted} />
+                    <Text font="footnote" fontWeight="medium" monospacedDigit lineLimit={1}
+                      minScaleFactor={0.7} frame={{ width: 48 }}>{`${Math.round(crop.zoom * 100)}%`}</Text>
+                  </HStack>
+                  <HStack spacing={compact ? 3 : 10} font={compact ? "footnote" : "subheadline"} buttonStyle="borderless" frame={{ minHeight: 44 }}>
+                    {wall ? (
+                      <Button title={hideInfo ? "显示车况" : "只看背景"} action={() => setHideInfo(value => !value)} />
+                    ) : (
+                      <Button title="完整显示" action={() => edit({ ...CENTER, zoom: fitZoom(source, target) })} />
+                    )}
+                    <Spacer minLength={2} />
+                    {!wall ? <Button title="填满画框" action={() => edit(CENTER)} /> : null}
+                    {!wall ? <Spacer minLength={2} /> : null}
+                    <Button title="重置" action={() => edit(initialCrop(source, target))} />
+                  </HStack>
+                  {wall ? <DimPicker value={dim} onChange={setDim} /> : null}
+                </VStack>
+                {wall ? <ThemeTip title={data.activeTheme} /> : (
+                  <VStack spacing={12} alignment="leading" frame={{ maxWidth: Infinity }}
+                    padding={compact ? 10 : 14} background={ui.panel} clipShape={ui.shape}>
+                    <GroupTitle title="组件预览" />
+                    <PreviewRow data={data} layer={layer} selection={{ value: previewSize, onChange: setPreviewSize }} />
+                  </VStack>
+                )}
+              </VStack>
+            )
+            return (
+              <ScrollView frame={size}>
+                <VStack spacing={0} frame={{ maxWidth: Infinity }} padding={{ top: 4, bottom: 28 }} disabled={busy}>
+                  {split ? (
+                    <HStack alignment="top" spacing={20} frame={{ width: pageWidth }}>
+                      {canvas}
+                      {controls}
+                    </HStack>
+                  ) : (
+                    <VStack spacing={15} frame={{ width: pageWidth }}>
+                      {canvas}
+                      {controls}
+                    </VStack>
+                  )}
+                </VStack>
+              </ScrollView>
+            )
+          }}
+        </GeometryReader>
+      </ZStack>
     </VStack>
   )
 }

@@ -1,8 +1,13 @@
-import type { ImageQuality } from "./domain"
+import { installedItem } from "./lab-remote"
+import { labValues } from "./lab-values"
+import { labSettings, labPresentation } from "./lab-settings"
+import { LabBoard, LabReadings, LabMapBlend, labScene, sceneImages } from "./lab-board"
 import {
   type Color,
   type DynamicImageSource,
+  EnvironmentValuesReader,
   GeometryReader,
+  HStack,
   Image,
   Rectangle,
   Script,
@@ -15,11 +20,8 @@ import type { VehicleSnapshot, WidgetAppearance } from "./domain"
 import { autoTheme } from "./holiday-window"
 import { fixedGreeting, type HolidayId } from "./holiday-calendar"
 import { savedSchedules } from "./holiday-sync"
-import { holidayMode, HOLIDAYS, isHolidayId } from "./holiday-themes"
-import { holidayRenderer, preparedBackground, type HolidayImage } from "./holiday-compat"
-import { holidayWallpaperPath } from "./holiday-art"
+import { holidayMode, isHolidayId } from "./holiday-themes"
 import { dashboardStyle, SmallWidget, MediumWidget, StatusBoard } from "./widget-dashboard"
-import { letteringPath } from "./holiday-lettering"
 import { loadWidgetCar, loadWidgetLogo, widgetWallpaperPath } from "./widget-images"
 import { resolveWallpaperKind, wallpaperGradient } from "./wallpaper"
 import { beginReport } from "./widget-report"
@@ -45,31 +47,11 @@ const SUB_BG = "tertiarySystemBackground"
 let HOLIDAY: HolidayId | null = null
 let SHOW_GREETING = false
 
-// 默认模式交给系统切换深浅色。iOS 17 节日画面在下方按本次外观选择一套素材。
-// 原来的强制深色开关和手动预览都使用固定值，不受环境二次覆盖。
+// 默认外观跟随系统。
 let APPEARANCE: WidgetAppearance = "system"
 
 function adaptive<T>(light: T, dark: T): T | DynamicImageSource<T> {
   return APPEARANCE === "system" ? { light, dark } : APPEARANCE === "dark" ? dark : light
-}
-
-function themedWallpaper(id: HolidayId, small: boolean, quality: ImageQuality): string | DynamicImageSource<string> | null {
-  if (APPEARANCE !== "system") return holidayWallpaperPath(id, small, APPEARANCE === "light", quality)
-  const light = holidayWallpaperPath(id, small, true, quality)
-  const dark = holidayWallpaperPath(id, small, false, quality)
-  // 任一张缺失，使用同样支持深浅切换的渐变，避免文字与背景同色。
-  return light && dark ? { light, dark } : null
-}
-
-// 透明 PNG 保留 A、O、D 的字腔。与壁纸同样交给系统切换深浅色，缺图时使用原生文字。
-function themedLetters(id: HolidayId, quality: ImageQuality): string | DynamicImageSource<string> | null {
-  try {
-    const load = (light: boolean) => letteringPath(id, light, quality === "original")
-    if (APPEARANCE !== "system") return load(APPEARANCE === "light")
-    const light = load(true)
-    const dark = load(false)
-    return light && dark ? { light, dark } : null
-  } catch { return null }
 }
 
 function deepLink(route: "overview" | "status" | "location"): string {
@@ -79,20 +61,15 @@ function deepLink(route: "overview" | "status" | "location"): string {
 // 组件刷新失败标志：刷新失败时沿用旧数据，但界面需明确提示（刷新失败/旧数据）
 let WIDGET_REFRESH_FAILED = false
 
-// 只在大号组件的接缝处混合两层。普通卡片和颜色渐变用现有容器底色，
-// 图片主题用对应的收边色。自定义照片用深色底，与白色状态文字保持对比。
-function imageEdgeColor() {
-  return HOLIDAY ? adaptive<Color>(HOLIDAYS[HOLIDAY].dayBase, HOLIDAYS[HOLIDAY].base) : "#111827"
-}
-
-function BlendedMap({ map, photo }: { map: WidgetMap; photo: boolean }) {
+// 让大号组件的地图与下载的主题底色自然衔接。
+function BlendedMap({ map, photo, edge = "#111827" }: { map: WidgetMap; photo: boolean; edge?: Color }) {
   return (
     <GeometryReader>
       {({ size: { width, height } }) => {
         const fade = Math.min(0.24, 42 / Math.max(1, height))
         return (
           <ZStack frame={{ width, height }} clipped>
-            {photo ? <Rectangle fill={imageEdgeColor()} frame={{ width, height }} /> : null}
+            {photo ? <Rectangle fill={edge} frame={{ width, height }} /> : null}
             <ZStack
               frame={{ width, height }}
               mask={
@@ -118,7 +95,7 @@ function BlendedMap({ map, photo }: { map: WidgetMap; photo: boolean }) {
   )
 }
 
-function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight, wallpaper, wallpaperDim, prepared, width }: {
+function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight, wallpaper, wallpaperDim }: {
   style: ReturnType<typeof dashboardStyle>
   snapshot: VehicleSnapshot
   car: UIImage | null
@@ -130,8 +107,6 @@ function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight
   // 图片壁纸：只铺在上半部分（与中号一模一样的可视区域）
   wallpaper?: string | DynamicImageSource<string> | null
   wallpaperDim?: number
-  prepared: HolidayImage | null
-  width: number
 }) {
   // 信息区固定成中号同样的高度，剩下的空间全部给地图（地图高度由布局自动算）
   const infoBlockHeight = infoHeight + 20
@@ -145,16 +120,12 @@ function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight
     >
       {/* 模块一：车辆信息（与中号组件完全一致的高度、排版和背景图） */}
       <ZStack frame={{ maxWidth: Infinity, height: infoBlockHeight }} clipped>
-        {prepared ? (
-          <Image image={prepared} renderingMode="original" resizable scaleToFill
-            frame={{ width, height: infoBlockHeight }} allowsHitTesting={false} />
-        ) : wallpaper ? (
+        {wallpaper ? (
           <GeometryReader>
             {(proxy) => (
               <ZStack alignment="bottom" frame={{ width: proxy.size.width, height: proxy.size.height }} clipped>
                 <Image
                   filePath={wallpaper}
-                  widgetAccentedRenderingMode={HOLIDAY ? "fullColor" : undefined}
                   resizable
                   scaleToFill
                   frame={{ width: proxy.size.width, height: proxy.size.height }}
@@ -166,7 +137,7 @@ function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight
                 />
                 {!privacy && mapImage ? (
                   <Rectangle
-                    frame={{ width: proxy.size.width, height: 9 }} fill={imageEdgeColor()}
+                    frame={{ width: proxy.size.width, height: 9 }} fill="#111827"
                     mask={<Rectangle fill={{ colors: ["clear", "#000000"], startPoint: "top", endPoint: "bottom" }} />}
                     allowsHitTesting={false}
                   />
@@ -182,7 +153,7 @@ function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight
 
       {/* 模块二：地图（占满剩余高度） */}
       {!privacy && mapImage ? (
-        <BlendedMap map={mapImage} photo={!!wallpaper || !!prepared} />
+        <BlendedMap map={mapImage} photo={!!wallpaper} />
       ) : (
         <VStack
           alignment="center"
@@ -200,14 +171,13 @@ function LargeWidget({ style, snapshot, car, logo, mapImage, privacy, infoHeight
 
 // 组件自动刷新：保存的快照超过设定间隔 → 向 BMW 拉取最新车况；
 // 任何失败（离线/会话失效/接口错误）都回退到已有快照，但会在界面上标记“刷新失败”。
-async function refreshWidgetSnapshotIfStale(snapshot: VehicleSnapshot, lockScreen: boolean, fault?: (error: unknown) => void): Promise<VehicleSnapshot> {
+async function refreshWidgetSnapshotIfStale(snapshot: VehicleSnapshot, fault?: (error: unknown) => void): Promise<VehicleSnapshot> {
   if (snapshot.source === "network") {
-    const cached = Date.parse(snapshot.cachedAt)
     const fetched = Date.parse(snapshot.fetchedAt)
-    const age = Date.now() - (lockScreen ? Math.min(cached, fetched) : cached)
+    const age = Date.now() - fetched
     // 刷新间隔可在「设置 → 刷新间隔」自定义（默认 30 分钟）
     const intervalMinutes = loadSettings().refreshIntervalMinutes ?? 30
-    if (Number.isFinite(age) && age >= 0 && age < intervalMinutes * 60_000 && (!lockScreen || Math.max(cached, fetched) <= Date.now())) return snapshot
+    if (Number.isFinite(age) && age >= 0 && age < intervalMinutes * 60_000) return snapshot
   }
   try {
     return await refreshConnectedSnapshot()
@@ -245,7 +215,21 @@ async function withinBudget<T>(job: () => Promise<T>, ms: number, fallback: T, o
   }
 }
 
+// 富图失败时只提交文本和本次车况。无车牌、位置、地图与外部图片。
+function simpleStatus(snapshot: VehicleSnapshot, settings: ReturnType<typeof loadSettings>, failed: boolean) {
+  const v = labValues(snapshot, settings, failed)
+  const range = v.range == null ? "" : v.range + " km"
+  const level = v.pct == null ? "" : (v.ev ? "电量 " : "油量 ") + v.pct + "%"
+  return <VStack spacing={6} padding={10} frame={{maxWidth:Infinity,maxHeight:Infinity}}
+    widgetURL={deepLink("overview")} widgetBackground={CARD_BG}>
+    <Text font="headline">{[range, level].filter(Boolean).join("  ") || "车辆状态"}</Text>
+    <Text font="caption" foregroundStyle={v.warning ? "orange" : "label"}>{v.good ? v.status : v.badge}</Text>
+    <Text font="caption2" foregroundStyle="secondaryLabel">{v.stamp}</Text>
+  </VStack>
+}
+
 async function main() {
+  let fallback: (() => Parameters<typeof Widget.present>[0]) | undefined
   let report: ReturnType<typeof beginReport>
   try {
     WIDGET_REFRESH_FAILED = false
@@ -268,12 +252,12 @@ async function main() {
     const lockScreen = isLockScreenFamily(family)
     const systemDrawnBackground = Widget.isTransparentBackground === true ||
       (Widget as any).isTransparentMode === true || (Widget as any).isBlurMode === true
-    const themedSize = family === "systemSmall" || family === "systemMedium" || family === "systemLarge"
+    const themedSize = family === "systemSmall" || family === "systemMedium" || family === "systemLarge" || family === "systemExtraLarge"
     const allowTheme = lockScreen || (themedSize && !systemDrawnBackground)
     if (loadRuntimeMode() === "connected") {
       const previous = snapshot
       snapshot = await withinBudget(
-        () => refreshWidgetSnapshotIfStale(previous, lockScreen, error => { if (!timedOut) report?.fault(error) }),
+        () => refreshWidgetSnapshotIfStale(previous, error => { if (!timedOut) report?.fault(error) }),
         Math.min(lockScreen ? 2600 : 4100, deadline - Date.now()), previous,
         () => { WIDGET_REFRESH_FAILED = true; report?.fault("timeout"); retrySoon() }, report?.fault,
       )
@@ -290,7 +274,7 @@ async function main() {
     const selection = parameter.holidayPreview ? "preview" : automatic ? "auto" : mode ? "fixed" : "off"
     report?.mark("theme", { selection, appearance: APPEARANCE, interval: settings.refreshIntervalMinutes ?? 30,
       modeChanged: mode !== previousMode || widgetAppearance(priorSettings) !== widgetAppearance(settings) ||
-        priorSettings.holidaySimple !== settings.holidaySimple || widgetImageQuality(priorSettings) !== quality,
+        widgetImageQuality(priorSettings) !== quality,
       ...(!lockScreen ? { quality } : {}),
     })
     // 联网更新假期表留给 App。自动只做一次本地选择，之后与手动共用同一条绘制路径。
@@ -340,10 +324,7 @@ async function main() {
       const period = intervalMinutes * 60_000
       let next = Math.min(clock + period, boundary?.getTime() ?? Infinity)
       if (!WIDGET_REFRESH_FAILED && snapshot.source === "network") {
-        // 显示切换和网络刷新使用独立的时间。只重绘时仍沿用原快照的到期点。
-        const cached = Date.parse(snapshot.cachedAt)
-        const last = lockScreen ? Math.min(cached, Date.parse(snapshot.fetchedAt)) : cached
-        const due = last + period
+        const due = Date.parse(snapshot.fetchedAt) + period
         if (due > clock) next = Math.min(next, due)
         if (!lockScreen || family === "accessoryRectangular") {
           const change = widgetUpdateTime(snapshot, clock).changeAt
@@ -362,56 +343,87 @@ async function main() {
         interval={intervalMinutes} failed={WIDGET_REFRESH_FAILED} loginRequired={isLoginRequired()} />)
       return
     }
-    const wallpaperKind = systemDrawnBackground || HOLIDAY
+    fallback = () => simpleStatus(snapshot, settings, WIDGET_REFRESH_FAILED || isLoginRequired())
+    if (report?.interrupted && snapshot.source !== "unavailable") {
+      report.mark("layout", { background: "minimal" })
+      retrySoon()
+      present(fallback())
+      return
+    }
+    const wallpaperKind = systemDrawnBackground
       ? "none"
       : resolveWallpaperKind(settings)
     const small = family === "systemSmall"
-    const renderer = HOLIDAY ? holidayRenderer(settings.holidaySimple) : "standard"
-    // iOS 17 和原画档本次只准备一种外观，避免同一条时间线同时携带深、浅两份图片。
-    // 保留用户设置，下一次运行按当时的系统外观重新选择。
-    if ((renderer === "prepared" || (HOLIDAY && quality === "original")) && APPEARANCE === "system") {
-      APPEARANCE = Device.colorScheme === "dark" ? "dark" : "light"
-    }
-    const prepared = HOLIDAY && renderer === "prepared" ? preparedBackground(HOLIDAY, small, APPEARANCE, report?.probe, quality) : null
-    const wallpaper = HOLIDAY
-      ? renderer === "standard" ? themedWallpaper(HOLIDAY, small, quality) : null
-      : wallpaperKind === "photo" ? widgetWallpaperPath(small ? "small" : "wide", report?.probe, quality) : null
-    const dim = HOLIDAY ? 0 : Math.min(0.85, Math.max(0, settings.wallpaperDim ?? 0.35))
-    const gradient = HOLIDAY && !wallpaper
-      ? adaptive(
-          wallpaperGradient(HOLIDAYS[HOLIDAY].dayBase, HOLIDAYS[HOLIDAY].dayGlow),
-          wallpaperGradient(HOLIDAYS[HOLIDAY].base, HOLIDAYS[HOLIDAY].glow),
-        )
-      : wallpaperKind === "color" ? wallpaperGradient(settings.wallpaperColorTop, settings.wallpaperColorBottom) : null
-    // 车图、车标只读 App 已经处理的小图。冷启动或缓存缺失时仍然可以显示车况。
+    // 主题商店只对有底色的桌面组件生效。保留系统渲染的背景、锁屏及普通外观入口。
     const large = family === "systemLarge" || family === "systemExtraLarge"
     const needsMap = large && !privacy && !!snapshot.location
-    report?.mark(needsMap ? "map" : "images", {
-      ...(HOLIDAY && APPEARANCE !== "system" ? { resolved: APPEARANCE } : {}),
-      background: systemDrawnBackground ? "system" : HOLIDAY ? renderer === "simple" ? "simple" :
-        prepared ? "prepared" : wallpaper ? "holiday" : "fallback"
-        : wallpaperKind === "photo" && !wallpaper ? "fallback" : wallpaperKind,
-    })
+    const candidates = () => {
+      if (!allowTheme) return []
+      const lab = labSettings()
+      const day = parameter.holidayPreview === "normal" ? "" : lab.daily
+      return [HOLIDAY, day].filter((id): id is string => !!id).map(id => {
+        const prefs = labPresentation(id, lab)
+        const color = APPEARANCE === "system" ? prefs.mode : APPEARANCE
+        const mode: "light" | "dark" | "auto" = color === "light" || color === "dark" ? color : "auto"
+        return {id, mode, layout:prefs.layout}
+      })
+    }
     let mapTimeout = false
-    let mapImage = needsMap
-      ? await withinBudget(() => loadAdaptiveWidgetMap(snapshot, APPEARANCE), deadline - Date.now(), null,
-          () => { mapTimeout = true; report?.fault("timeout"); retrySoon() }, report?.fault)
-      : null
+    let mapImage: WidgetMap | null = null
     if (needsMap) {
+      // 地图只需要配色。等地图结束后再取最终布局，避免同时持有两套主题图层。
+      report?.mark("map")
+      let mapMode = APPEARANCE
+      for (const choice of candidates()) {
+        const info = installedItem(choice.id)
+        if (info) {
+          mapMode = choice.mode === "auto" ? "system" : choice.mode
+          break
+        }
+      }
       const oldLocation = snapshot.location
+      mapImage = await withinBudget(() => loadAdaptiveWidgetMap(snapshot, mapMode), deadline - Date.now(), null,
+        () => { mapTimeout = true; report?.fault("timeout"); retrySoon() }, report?.fault)
       reconcile()
       if (oldLocation?.latitude !== snapshot.location?.latitude || oldLocation?.longitude !== snapshot.location?.longitude) {
         mapImage = null
       }
     }
-    if (large) report?.mark("images", {
-      map: privacy ? "hidden" : !snapshot.location ? "none" : mapTimeout ? "timeout" : mapImage?.kind ?? "missing",
+    let panel: ReturnType<typeof labScene> = null
+    let alternate: ReturnType<typeof labScene> = null
+    let holidayPanel = false
+    for (const choice of candidates()) {
+      const options = {...choice, small, large, quality, adaptive: choice.mode === "auto"}
+      panel = labScene({...options, probe:report?.probe})
+      if (choice.mode === "auto" && (typeof EnvironmentValuesReader !== "undefined" || !panel)) {
+        // 只准备两份布局和已校验的文件路径。实际视图按系统外观选一个，车图与标志共用。
+        const dark = panel?.dark ?? (Device.colorScheme === "dark")
+        alternate = labScene({...options, mode: dark ? "light" : "dark"})
+        if (!panel) { panel = alternate; alternate = null }
+      }
+      if (panel) { holidayPanel = choice.id === HOLIDAY; break }
+    }
+    const wallpaper = !panel && wallpaperKind === "photo"
+      ? widgetWallpaperPath(small ? "small" : "wide", report?.probe, quality) : null
+    const dim = Math.min(0.85, Math.max(0, settings.wallpaperDim ?? 0.35))
+    const gradient = wallpaperKind === "color"
+      ? wallpaperGradient(settings.wallpaperColorTop, settings.wallpaperColorBottom) : null
+    report?.mark("images", {
+      ...(large ? { map: privacy ? "hidden" : !snapshot.location ? "none" : mapTimeout ? "timeout" : mapImage?.kind ?? "missing" } : {}),
+      ...(panel && !alternate ? { resolved: panel.dark ? "dark" : "light" } : {}),
+      background: systemDrawnBackground ? "system" : panel ? (holidayPanel ? "holiday" : "daily")
+        : wallpaperKind === "photo" && !wallpaper ? "fallback" : wallpaperKind,
     })
     const available = snapshot.source !== "unavailable"
-    const car = available ? loadWidgetCar(snapshot.vin, report?.probe, quality) : null
-    // 显式传 null 让 BrandLogo 使用原生图形，避免回读 App 高清成品。
-    const logo = available ? loadWidgetLogo(snapshot.vin, report?.probe, quality) : null
-    report?.mark("layout", { car: !!car, logo: !!logo })
+    const need = panel ? sceneImages(panel) : { car:true, logo:true }
+    if (alternate) {
+      const other = sceneImages(alternate)
+      need.car ||= other.car
+      need.logo ||= other.logo
+    }
+    const car = available && need.car ? loadWidgetCar(snapshot.vin, report?.probe, quality) : null
+    const logo = available && need.logo ? loadWidgetLogo(snapshot.vin, report?.probe, quality) : null
+    report?.mark("layout", { ...(need.car ? { car:!!car } : {}), ...(need.logo ? { logo:!!logo } : {}) })
 
     // 中/大号共用同一块信息区高度：按组件宽度推算中号的可用高度（约 0.4675 × 宽 - 上下内边距）
     const displaySize = Widget.displaySize
@@ -420,18 +432,71 @@ async function main() {
       ? displaySize.height : Math.round(displayWidth * 0.4675)
     const infoHeight = Math.max(104, blockHeight - 20)
 
-    const container = prepared && !large
+    if(panel) {
+      const sample = {snapshot,car,logo,settings,privacy,failed:WIDGET_REFRESH_FAILED || (loadRuntimeMode()==="connected" && isLoginRequired())}
+      const width = displaySize?.width > 0 ? displayWidth : small ? 158 : 338
+      const wide = family === "systemExtraLarge"
+      const height = large && !wide ? blockHeight : displaySize?.height > 0 ? displaySize.height : small ? width : blockHeight
+      const url = deepLink("overview")
+      const primary = panel
+      const renderPanel = (panel: NonNullable<ReturnType<typeof labScene>>, nested = false) => {
+        const root = nested ? {} : { widgetURL:url, widgetBackground:panel.scene.paper as Color }
+        const map = mapImage?.kind === "adaptive" ? (panel.dark ? mapImage.dark : mapImage.light) : mapImage
+        if (wide) {
+          // 横向超大号按两栏分配空间。没有地图时让主题占满画布，不留空白栏。
+          const split = !privacy && !!map
+          const panelWidth = split ? Math.min(width*0.62,height*338/158) : width
+          const panelHeight = split ? panelWidth*158/338 : height
+          return <HStack spacing={0} frame={{width,height}} {...root}>
+            <VStack spacing={0} frame={{width:panelWidth,height}} background={panel.scene.paper as Color}>
+              <LabBoard resolved={panel} source={sample} width={panelWidth} height={panelHeight}/>
+              {split && height-panelHeight>=44 ? <LabReadings resolved={panel} source={sample}/> : null}
+            </VStack>
+            {split && map ? <ZStack frame={{width:width-panelWidth,height}} clipped>
+              <BlendedMap map={map} photo={false} edge={panel.scene.paper as Color}/>
+            </ZStack> : null}
+          </HStack>
+        }
+        return (
+          <VStack spacing={0} frame={{maxWidth:Infinity,maxHeight:Infinity,alignment:"topLeading"}}
+            {...root}>
+            <LabBoard resolved={panel} source={sample} width={width} height={height}/>
+            {large ? (
+              <VStack spacing={0} frame={{maxWidth:Infinity,maxHeight:Infinity}} background={panel.scene.paper as Color}>
+                <LabReadings resolved={panel} source={sample}/>
+                {!privacy && map ? <LabMapBlend resolved={panel} mapView={<WidgetMapView map={map}/>}/> : (
+                  <VStack spacing={6} frame={{maxWidth:Infinity,maxHeight:Infinity}} foregroundStyle={panel.scene.ink as Color}>
+                    <Image systemName={privacy?"eye.slash.fill":"map.fill"} font={25}/>
+                    <Text font={12}>{privacy?"地图已隐藏":snapshot.location?"地图暂不可用":"位置不可用"}</Text>
+                  </VStack>
+                )}
+              </VStack>
+            ):null}
+          </VStack>
+        )
+      }
+      if (alternate) {
+        const light = primary.dark ? alternate : primary
+        const dark = primary.dark ? primary : alternate
+        // 系统可在不重新执行脚本的情况下重用时间线。不要在环境回调中读盘或拉取数据。
+        present(<ZStack frame={{maxWidth:Infinity,maxHeight:Infinity,alignment:"topLeading"}}
+          widgetURL={url} widgetBackground={{light:light.scene.paper as Color,dark:dark.scene.paper as Color}}>
+          <EnvironmentValuesReader keys={["colorScheme"]}>
+            {({colorScheme}) => renderPanel((colorScheme ?? Device.colorScheme) === "dark" ? dark : light, true)}
+          </EnvironmentValuesReader>
+        </ZStack>)
+      } else present(renderPanel(primary))
+      return
+    }
+
     const url = deepLink("overview")
     const style = dashboardStyle({
-      settings, renderer, probe: report?.probe,
+      settings,
       appearance: APPEARANCE,
       kind: wallpaper ? "photo" : gradient ? "color" : "none",
-      holiday: HOLIDAY,
-      showGreeting: SHOW_GREETING,
       failed: WIDGET_REFRESH_FAILED,
-      themedLetters: id => themedLetters(id, quality),
-      widgetURL: container ? undefined : url,
-      widgetBackground: wallpaper || container ? undefined : gradient ?? adaptive(CARD_BG.light, CARD_BG.dark),
+      widgetURL: url,
+      widgetBackground: wallpaper ? undefined : gradient ?? adaptive(CARD_BG.light, CARD_BG.dark),
     })
     let content
     switch (family) {
@@ -453,7 +518,6 @@ async function main() {
             infoHeight={infoHeight}
             wallpaper={wallpaper}
             wallpaperDim={dim}
-            prepared={prepared} width={displayWidth}
           />
         )
         break
@@ -462,18 +526,7 @@ async function main() {
     }
 
     // 自定义壁纸：小/中号铺满整个组件；大号只铺上半部分（在 LargeWidget 内部处理，与中号可视区域一致）
-    if (prepared && !large) {
-      // 明确根视图尺寸和底色。直接提交小图和数据，避免交给系统后再执行布局回调。
-      const width = displaySize?.width > 0 ? displayWidth : small ? 158 : displayWidth
-      const height = displaySize?.height > 0 ? displaySize.height : small ? width : blockHeight
-      content = (
-        <ZStack frame={{ width, height }} clipped widgetBackground={gradient ?? imageEdgeColor()} widgetURL={url}>
-          <Image image={prepared} renderingMode="original" resizable scaleToFill
-            frame={{ width, height }} allowsHitTesting={false} />
-          {content}
-        </ZStack>
-      )
-    } else if (wallpaper && !large) {
+    if (wallpaper && !large) {
       const baseContent = content
       content = (
         <GeometryReader>
@@ -482,7 +535,7 @@ async function main() {
             const height = proxy.size.height
             return (
               <ZStack frame={{ width, height }} clipped>
-                <Image filePath={wallpaper} widgetAccentedRenderingMode={HOLIDAY ? "fullColor" : undefined} resizable scaleToFill frame={{ width, height }} clipped />
+                <Image filePath={wallpaper} resizable scaleToFill frame={{ width, height }} clipped />
                 <Rectangle fill={`rgba(0,0,0,${dim})` as any} frame={{ width, height }} />
                 {baseContent}
               </ZStack>
@@ -495,7 +548,14 @@ async function main() {
     present(content)
   } catch (error) {
     report?.fault(error)
-    // 组件渲染失败兑底：展示最小占位，避免组件直接空白/无法添加
+    if (fallback) {
+      try {
+        Widget.present(fallback(), { reloadPolicy: { policy:"after", date:new Date(Date.now()+5*60_000) } })
+        report?.mark("done", {background:"minimal"})
+        return
+      } catch {}
+    }
+    // 连车况也无法读取时保留刷新入口。
     report?.fail(false)
     console.warn("widget render failed")
     try {
@@ -511,7 +571,7 @@ async function main() {
           widgetBackground={CARD_BG}
           foregroundStyle="secondaryLabel"
         >
-          <Image systemName="car.side.fill" font={30} foregroundStyle={HOLIDAY ? adaptive<Color>(HOLIDAYS[HOLIDAY].dayAccent, HOLIDAYS[HOLIDAY].accent) : ACCENT} />
+          <Image systemName="car.side.fill" font={30} foregroundStyle={ACCENT} />
           <Text font={11}>打开小助手刷新车况</Text>
         </VStack>,
         { reloadPolicy: { policy: "after", date: new Date(Date.now() + 5 * 60 * 1000) } },

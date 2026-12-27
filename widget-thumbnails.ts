@@ -2,7 +2,7 @@
 import { Script } from "scripting"
 import type { ImageQuality } from "./domain"
 import { widgetImageQuality } from "./storage"
-import { indexedCarPNG } from "./car-png"
+import { indexedCarPNG, measureCarBounds, type CarBounds } from "./car-png"
 
 const sizes = {
   compact: {
@@ -24,10 +24,22 @@ const sizes = {
     wide: { width: 1280, height: 600, bytes: 1024 * 1024 },
   },
 }
+// 车图、自定义壁纸和商店主题共用同一组物理像素与字节上限。
+export function widgetBackgroundLimit(kind: "wide" | "small", quality: ImageQuality) {
+  return sizes[quality][kind]
+}
 type Kind = keyof typeof sizes.compact
 type Box = { width: number; height: number }
 type Profile = ImageQuality | "v2"
 const bounds = (kind: Kind, profile: Profile) => sizes[profile === "v2" ? "compact" : profile][kind]
+
+// 旧缓存保留原路径和签名，App 首次校验时才替换。车图只占组件的一部分，
+// 生成给扩展的原画副本最多 640×400，保留用户的源图和裁切设置。
+function outputLimit(kind: Kind, quality: ImageQuality) {
+  return kind === "car" && quality === "original"
+    ? { width: 640, height: 400, bytes: 1024 * 1024 }
+    : sizes[quality][kind]
+}
 
 function target(source: string, kind: Kind, profile: Profile) {
   const { width, height } = bounds(kind, profile)
@@ -49,6 +61,7 @@ function legacy(source: string, kind: Kind) {
   return source + ".widget-v1-" + kind + "-" + suffix[kind]
 }
 function dropPair(path: string) {
+  if (path.includes(".widget-v3-car-")) remove(path + ".alpha")
   remove(path + ".info")
   remove(path)
 }
@@ -57,8 +70,10 @@ export function removeThumbnail(source: string, kind: Kind) {
   dropPair(legacy(source, kind))
 }
 
+type ReadyThumbnail = { state: "ok"; path: string; bytes: number; profile: Profile; signature: string }
+
 type ThumbnailCheck =
-  | { state: "ok"; path: string; bytes: number; profile: Profile }
+  | ReadyThumbnail
   | { state: "missing" | "default" | "stale" | "oversize" | "read" | "signature" | "changed" }
 
 function check(source: string, kind: Kind, profile: Profile): ThumbnailCheck {
@@ -70,7 +85,49 @@ function check(source: string, kind: Kind, profile: Profile): ThumbnailCheck {
   if (!FileManager.existsSync(path + ".info")) return { state: "signature" }
   const expected = stamp(source) + ":" + stamp(path, max, stat)
   if (FileManager.readAsStringSync(path + ".info", "utf8") !== expected) return { state: "changed" }
-  return { state: "ok", path, bytes: stat.size, profile }
+  return { state: "ok", path, bytes: stat.size, profile, signature: expected }
+}
+
+// 车身边界与成品分开存放，不动旧版 .info 双签名。手动裁切车图沿用用户构图。
+function officialCar(path: string) {
+  return /(?:^|\/)car-image-[A-HJ-NPR-Z0-9]{17}\.png\.widget-v3-car-/.test(path)
+}
+
+export function thumbnailCarBounds(item: ReadyThumbnail): CarBounds | null | undefined {
+  try {
+    if (!officialCar(item.path)) return
+    const file = item.path + ".alpha"
+    if (!FileManager.existsSync(file) || FileManager.statSync(file).size > 512) return
+    const data = JSON.parse(FileManager.readAsStringSync(file, "utf8"))
+    if (data.signature !== item.signature || data.profile !== item.profile) return
+    if (data.box === null) return null
+    const { x, y, w, h } = data.box
+    if ([x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w >= .25 && h >= .125 &&
+        x + w <= 1 && y + h <= 1 && (w < 1 || h < 1)) return { x, y, w, h }
+  } catch {}
+}
+
+function prepareCarBounds(source: string, item: ReadyThumbnail, original?: UIImage): boolean {
+  if (Script.env !== "index" || !officialCar(item.path)) return false
+  try {
+    if (!original && thumbnailCarBounds(item) !== undefined) return false
+    const image = original ?? UIImage.fromFile(source)
+    if (!image) return false
+    let sample = resize(image, {width: 160, height: 90})
+    // 部分系统用屏幕倍率输出，防止物理像素超过解码上限。
+    if (sample && !fits(sample, {width: 320, height: 180})) {
+      const scale = Math.max(1, sample.scale ?? 1)
+      sample = resize(image, {width: Math.floor(160 / scale), height: Math.floor(90 / scale)})
+    }
+    const png = sample?.toPNGData()
+    if (!png) return false
+    const box = measureCarBounds(png)
+    if (box === undefined || stamp(source) + ":" + stamp(item.path) !== item.signature) return false
+    FileManager.writeAsStringSync(item.path + ".alpha", JSON.stringify({
+      signature: item.signature, profile: item.profile, box,
+    }), "utf8")
+    return box !== null
+  } catch { return false }
 }
 
 // 升级、切换清晰度的间隙可用同一份源文件生成的较小成品过渡，轻量档绝不加载大图。
@@ -139,7 +196,7 @@ function resize(original: UIImage, box: Box): UIImage | null {
 }
 
 function encodeThumbnail(original: UIImage, kind: Kind, quality: ImageQuality): Data | null {
-  const limit = sizes[quality][kind]
+  const limit = outputLimit(kind, quality)
   let box: Box = { width: limit.width, height: limit.height }
   const png = kind === "car" || kind === "logo"
   for (let round = 0; round < 6; round++) {
@@ -178,14 +235,19 @@ export function prepareThumbnail(source: string, kind: Kind, updated?: UIImage, 
   const tmp = path + "." + Date.now() + "-" + Math.random().toString(36).slice(2) + path.slice(-4)
   try {
     if (!FileManager.existsSync(source)) return false
-    if (!updated && check(source, kind, quality).state === "ok") {
+    const cached = !updated ? check(source, kind, quality) : null
+    if (cached?.state === "ok") {
       if (!verify) return false
-      try { if (fits(UIImage.fromFile(path), sizes[quality][kind])) return false } catch {}
+      try {
+        if (fits(UIImage.fromFile(path), outputLimit(kind, quality))) {
+          return kind === "car" && prepareCarBounds(source, cached)
+        }
+      } catch {}
     }
     const input = stamp(source)
     const original = updated ?? UIImage.fromFile(source)
     if (!original) return false
-    const limit = sizes[quality][kind]
+    const limit = outputLimit(kind, quality)
     // 原画优先复制经过校验的官方图或裁切成品，避免重复编码和 JPEG 损失。
     const copy = quality === "original" && fits(original, limit) && FileManager.statSync(source).size <= limit.bytes
     let data: Data | null = null
@@ -202,7 +264,9 @@ export function prepareThumbnail(source: string, kind: Kind, updated?: UIImage, 
     remove(path)
     FileManager.renameSync(tmp, path)
     FileManager.writeAsStringSync(path + ".info", input + ":" + stamp(path, limit.bytes), "utf8")
-    if (check(source, kind, quality).state !== "ok") return false
+    const installed = check(source, kind, quality)
+    if (installed.state !== "ok") return false
+    if (kind === "car") prepareCarBounds(source, installed, original)
     dropPair(legacy(source, kind))
     dropPair(target(source, kind, "v2"))
     return true

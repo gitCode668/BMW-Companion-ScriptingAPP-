@@ -2,8 +2,15 @@ import { widgetImageQuality } from "./storage"
 import { Script } from "scripting"
 import { activeCarPath, assetPath, wallpaperPaths, type WallpaperVariant } from "./assets"
 import { carImageCachePath } from "./official-image"
-import { fitsThumbnail, inspectThumbnail, legacyCar, prepareThumbnail } from "./widget-thumbnails"
+import { fitsThumbnail, inspectThumbnail, legacyCar, prepareThumbnail, thumbnailCarBounds } from "./widget-thumbnails"
+import type { CarBounds } from "./car-png"
 import type { ImageProbe } from "./widget-diagnostics"
+
+// 用弱引用关联刚刚通过校验的成品，组件无需再次解码原图或分析像素。
+const bodyBounds = new WeakMap<UIImage, CarBounds>()
+export function carBounds(image: UIImage): CarBounds | undefined {
+  return bodyBounds.get(image)
+}
 
 function carSource(vin?: string): string | null {
   return activeCarPath(vin) ?? (vin ? carImageCachePath(vin) : null)
@@ -33,6 +40,11 @@ function readThumbnail(kind: "car" | "logo", vin?: string, probe?: ImageProbe, q
     if (!image || !fitsThumbnail(image, kind, result.profile)) {
       report(probe, kind, image ? "oversize" : "decode")
       return null
+    }
+    if (kind === "car") {
+      const box = thumbnailCarBounds(result)
+      if (box) bodyBounds.set(image, box)
+      else bodyBounds.delete(image)
     }
     report(probe, kind, "ok", result.bytes, image, result.profile === quality ? undefined : "legacy")
     return image

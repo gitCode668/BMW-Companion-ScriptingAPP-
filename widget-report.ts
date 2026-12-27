@@ -27,7 +27,7 @@ export const MAPS = {
   adaptive: "深浅双图", tiles: "瓦片", night: "矢量图", native: "系统底图",
 }
 export const BACKGROUNDS = {
-  none: "默认", photo: "相册小图", color: "渐变", holiday: "节日小图",
+  none: "默认", photo: "相册小图", color: "渐变", holiday: "节日小图", daily: "日常主题", minimal: "无图车况",
   prepared: "节日预制图", simple: "简洁节日配色", fallback: "缺图，使用底色", system: "透明或模糊", lock: "锁屏",
 }
 
@@ -71,6 +71,9 @@ export function beginReport(family: string, preview: boolean) {
   const initial = readReport(id)
   const at = Date.now()
   const prev = initial.latest
+  // 只针对同尺寸上次绘制中断的情况。预览、并发运行和已提交记录不触发。
+  const interrupted = !preview && !!prev && !prev.result && at - prev.at > 10_000 &&
+    at - prev.at < 24 * 60 * 60_000 && ["art","map","images","layout","submit"].includes(prev.stage)
   // 启动 App 后可能立即触发重绘，保留之前停在中途的记录。短时并发不判为中断。
   const previousIssue = prev && hasIssue(prev) && (prev.result || prev.stage === "done" || at - prev.at > 10000)
     ? prev : initial.issue
@@ -100,6 +103,7 @@ export function beginReport(family: string, preview: boolean) {
   }
   save()
   return {
+    interrupted,
     probe,
     fault(error: unknown) {
       item.faults = { ...item.faults, [item.stage]: classifyError(error) }

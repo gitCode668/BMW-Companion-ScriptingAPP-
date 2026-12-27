@@ -29,7 +29,13 @@ export function traceFailure(action: Action, error: unknown) {
 }
 export function requestReload(action: Action) {
   const at = Date.now()
-  try { Widget.reloadAll() } catch { throw new Error("WIDGET_RELOAD_FAILED") }
+  try {
+    if (action === "appearance" && typeof Widget.reloadUserWidgets === "function") {
+      try { Widget.reloadUserWidgets() } catch { Widget.reloadAll() }
+    } else {
+      Widget.reloadAll()
+    }
+  } catch { throw new Error("WIDGET_RELOAD_FAILED") }
   storeAction({ at, action })
 }
 

@@ -72,7 +72,12 @@ export function findings(family: FamilyKey, symptom: string, run?: RenderRecord,
       if (remote?.url) {
         const repo = "https://github.com/zy5120/BMW-Companion-ScriptingAPP-"
         const url = remote.url.replace(/\/$/, "").replace(/\.git$/i, "")
-        summary.push(["远程资源", url.toLowerCase() === repo.toLowerCase() ? "项目 GitHub 仓库" : "其他来源"])
+        const gitee = "https://gitee.com/zy5120/bmw-mini-linker"
+        const source = url.toLowerCase()
+        const label = source === gitee ? "项目 Gitee 仓库"
+          : source === gitee + "/releases/download/stable/bmw-mini-linker.zip" ? "项目 Gitee 安装包"
+          : source === repo.toLowerCase() ? "项目 GitHub 仓库" : "其他来源"
+        summary.push(["远程资源", label])
       }
     } catch {}
   }
@@ -164,8 +169,8 @@ export function findings(family: FamilyKey, symptom: string, run?: RenderRecord,
     if (run.map === "timeout" || run.map === "missing") return result("地图未能载入","请在停车位置页更新组件地图。")
     if (run.faults && Object.keys(run.faults).length) return result("提交前出现过异常", "已提交组件，请查看下方「错误与降级」中的步骤和原因。")
     if (symptom === "数据没刷新" && times.shared && times.shared === run.synced) return result("组件已采用最新共享车况","若桌面仍显示旧时间，请对比「本次组件采用」与实际画面。系统可能稍后重绘。",false)
-    if (symptom === "白板 / 白屏" && run.quality && run.quality !== "compact") return result("已提交，显示结果未知","若仍白屏，可在「自定义外观 → 图片清晰度」选「轻量」后对比。脚本无法确认系统最终画面。",false)
-    if (symptom === "白板 / 白屏" && run.theme && run.background !== "simple" && run.background !== "lock") return result("已提交，显示结果未知","若仍白屏，可打开「简洁节日模式」对比。当前记录无法确认系统是否因内存不足中止。",false)
+    if (symptom === "白板 / 白屏" && run.quality && run.quality !== "compact") return result("已提交，显示结果未知","打开脚本 → 设置 → 外观与组件 → 图片清晰度，调低一档后再看。",false)
+    if (symptom === "白板 / 白屏" && run.theme && run.background !== "simple" && run.background !== "lock") return result("已提交，显示结果未知","若已用「轻量」仍白屏，可在主题商店点「恢复默认」对比。下载的主题会保留。",false)
     return result("本次组件运行未捕获错误","已提交给系统，脚本无法确认屏幕最终显示的画面。",false)
   }
   const blocks: Block[] = [{ title:"本次运行", rows:summary },{ title:"错误与降级",rows:errors },
