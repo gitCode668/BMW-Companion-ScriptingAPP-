@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.47"
+export const CURRENT_VERSION = "0.6.48"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,13 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.48",
+    title: "修复大号右侧底盘行挤掉下方 CBS 列表的问题",
+    notes: [
+      "移除右侧底盘/车机行与 CBS 子项多余的嵌套 VStack+Spacer，改为平级均分间距，确保底盘/车机与 4 项保养明细同屏完整显示。",
+    ],
+  },
   {
     version: "0.6.47",
     title: "更新二开作者署名与项目简介",

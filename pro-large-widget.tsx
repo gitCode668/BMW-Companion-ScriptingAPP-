@@ -45,6 +45,18 @@ function formatCompactConsumption(raw?: string | number, fallbackUnit = "L/100km
   return `${text}${fallbackUnit}`
 }
 
+function formatCompactAddress(raw?: string): string {
+  if (!raw) return "位置不可用"
+  const text = raw.trim()
+  if (text.length <= 14) return text
+  // 超长地址自动精简前面的「XX省XX市」或直辖市前缀，单行完整保留区/街道/地标
+  const stripped = text
+    .replace(/^[\u4e00-\u9fa5]{2,6}(?:省|自治区)(?:\s*[·•]\s*)?[\u4e00-\u9fa5]{2,8}(?:市|自治州|地区|盟)(?:\s*[·•]\s*)?/, "")
+    .replace(/^[\u4e00-\u9fa5]{2,6}(?:省|市)(?:\s*[·•]\s*)?/, "")
+    .trim()
+  return stripped.length >= 4 ? stripped : text
+}
+
 function largeFuelText(snapshot: VehicleSnapshot): string {
   const e = snapshot.energy
   const pctValue = e.type === "electric" ? batteryPercentOf(snapshot)
@@ -393,15 +405,15 @@ export function ProLargeWidget({
             </HStack>
           </HStack>
           <Spacer minLength={1} />
-          <HStack alignment="top" spacing={3}>
+          <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
             <Image systemName="location.fill" font={9} foregroundStyle={secColor} />
-            <Text font={9} foregroundStyle={secColor} lineLimit={2}>
-              {privacy ? "位置已隐藏" : (snapshot.location?.address ?? "位置不可用")}
+            <Text font={9} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.78}>
+              {privacy ? "位置已隐藏" : formatCompactAddress(snapshot.location?.address)}
             </Text>
           </HStack>
         </VStack>
 
-        {/* 右栏（152pt / ~48%）：底盘/车机 + CBS 保养（机油/制动液/车辆检查/排放检测） */}
+        {/* 右栏（152pt / ~48%）：底盘/车机 + CBS 保养（所有行直接平级排列，由外层 VStack 均分间距，防止 Spacer 撑爆遮挡） */}
         <VStack
           alignment="leading"
           spacing={0}
@@ -411,22 +423,22 @@ export function ProLargeWidget({
           frame={{ width: 152, height: midHeight, alignment: "topLeading" }}
         >
           {chassisLine ? (
-            <VStack spacing={0} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+            <>
               <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
                 <Image systemName="info.circle" font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
                 <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{chassisLine}</Text>
                 <Spacer minLength={0} />
               </HStack>
-              {services.length > 0 ? <Spacer minLength={1} /> : null}
-            </VStack>
+              {services.length > 0 ? <Spacer minLength={0} /> : null}
+            </>
           ) : null}
           {services.length > 0 ? (
             services.map((svc, idx) => {
               const stIcon = svc.level === "ok" ? "checkmark.circle" : (svc.level === "warn" ? "exclamationmark.circle" : "xmark.circle")
               const stColor = svc.level === "ok" ? okColor : (svc.level === "warn" ? warnColor : dangerColor)
               return (
-                <VStack key={`${svc.name}-${idx}`} spacing={0} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                  <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+                <>
+                  <HStack key={`${svc.name}-${idx}`} spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
                     <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
                     <VStack alignment="leading" spacing={0}>
                       <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.8}>{svc.name}</Text>
@@ -435,8 +447,8 @@ export function ProLargeWidget({
                     <Spacer minLength={0} />
                     <Image systemName={stIcon} font={11} foregroundStyle={stColor} />
                   </HStack>
-                  {idx < services.length - 1 ? <Spacer minLength={1} /> : null}
-                </VStack>
+                  {idx < services.length - 1 ? <Spacer minLength={0} /> : null}
+                </>
               )
             })
           ) : (
