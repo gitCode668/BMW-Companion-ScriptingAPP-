@@ -13,7 +13,7 @@ import { useLook } from "./lab-visual"
 import { LockPreview } from "./lab-lock-preview"
 import { widgetImageQuality } from "./storage"
 import { loadWidgetCar, loadWidgetLogo } from "./widget-images"
-import { dashboardStyle } from "./widget-dashboard"
+import { dashboardStyle, WidgetForeground } from "./widget-dashboard"
 import { ProLargeWidget } from "./pro-large-widget"
 import { resolveWallpaperKind, wallpaperGradient } from "./wallpaper"
 
@@ -76,8 +76,16 @@ function DesktopPreview({data,theme,holidayId,format,scheme,availableWidth}:{sch
               nested
             />
           ) : (
-            source&&scene?<LabBoard resolved={scene} source={source} width={base} height={158}/>:
-              <DashboardPreview data={data} variant={small?"small":"wide"} width={base} squareEdges={false}/>
+            source&&scene ? <LabBoard resolved={scene} source={source} width={base} height={158}/> :
+            builtInHolidayImg ? (
+              <ZStack frame={{width:base,height:baseHeight}} clipped>
+                <Image image={builtInHolidayImg} widgetAccentedRenderingMode="fullColor" resizable scaleToFill frame={{width:base,height:baseHeight}} clipped />
+                <WidgetForeground variant={small?"small":"wide"} width={base} height={baseHeight} snapshot={snapshot}
+                  car={data.car ?? loadWidgetCar(snapshot.vin,undefined,quality)}
+                  logo={data.logo ?? loadWidgetLogo(snapshot.vin,undefined,quality)}
+                  settings={settings} kind="none" />
+              </ZStack>
+            ) : <DashboardPreview data={data} variant={small?"small":"wide"} width={base} squareEdges={false}/>
           )}
         </VStack>
       </ZStack>

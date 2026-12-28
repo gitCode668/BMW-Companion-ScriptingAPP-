@@ -76,8 +76,22 @@ const CBS_META: Record<string, { name: string; icon: string }> = {
   WASHING_FLUID: { name: "玻璃水", icon: "drop" },
 }
 
+const CBS_ORDER: Record<string, number> = {
+  OIL: 1,
+  ENGINE_OIL: 1,
+  ENGINEOIL: 1,
+  BRAKE_FLUID: 2,
+  BRAKEFLUID: 2,
+  VEHICLE_CHECK: 3,
+  VEHICLECHECK: 3,
+  STATUTORY_EXHAUST_INSPECTION: 4,
+  EXHAUST_INSPECTION: 4,
+  VEHICLE_TUV: 5,
+  STATUTORY_INSPECTION: 5,
+}
+
 function formatCbsService(item: MaintenanceService): {
-  name: string; icon: string; detail: string; level: "ok" | "warn" | "danger"
+  key: string; name: string; icon: string; detail: string; level: "ok" | "warn" | "danger"; order: number
 } {
   const key = (item.type || "").trim().toUpperCase()
   const meta = CBS_META[key] ?? { name: item.name || key || "保养项目", icon: "wrench.adjustable" }
@@ -97,10 +111,10 @@ function formatCbsService(item: MaintenanceService): {
   const level: "ok" | "warn" | "danger" =
     st === "OK" || st === "NORMAL" ? "ok"
       : (st === "RECOMMENDED" || st === "PENDING" ? "warn" : "danger")
-  return { name: meta.name, icon: meta.icon, detail, level }
+  return { key, name: meta.name, icon: meta.icon, detail, level, order: CBS_ORDER[key] ?? 99 }
 }
 
-function HolidayEnergyBar({ id, snapshot, accentColor, appearance, width = 176 }: {
+function HolidayEnergyBar({ id, snapshot, accentColor, appearance, width = 156 }: {
   id: HolidayId; snapshot: VehicleSnapshot; accentColor: any; appearance: WidgetAppearance; width?: number
 }) {
   const pct = primaryEnergyPercent(snapshot)
@@ -224,10 +238,20 @@ export function ProLargeWidget({
     snapshot.energy.consumptionLastTrip ?? snapshot.energy.consumption ?? snapshot.energy.consumptionMonthly,
     fallbackUnit,
   )
-  const services = (snapshot.maintenance ?? []).map(formatCbsService).sort((a, b) => {
-    const rank = { danger: 0, warn: 1, ok: 2 }
-    return rank[a.level] - rank[b.level]
-  }).slice(0, 5)
+  // 右侧顶部：底盘 / 车机系统信息（如 底盘:U12 车机:ID8）
+  const chassisParts: string[] = []
+  if (snapshot.identity.bodyCode) chassisParts.push(`底盘:${snapshot.identity.bodyCode}`)
+  if (snapshot.identity.hmiVersion) chassisParts.push(`车机:${snapshot.identity.hmiVersion}`)
+  const chassisLine = chassisParts.join(" ")
+  const maxCbsItems = chassisLine ? 4 : 5
+
+  // 固定优先展示：机油 → 制动液 → 车辆检查 → 排放检测；
+  // 轮胎保养等其他项仅在状态异常（warn/danger）时自动顶上来提醒，正常时不占位置
+  const allServices = (snapshot.maintenance ?? []).map(formatCbsService)
+  const alertExtras = allServices.filter(s => s.order > 4 && s.level !== "ok")
+  const coreServices = allServices.filter(s => s.order <= 4).sort((a, b) => a.order - b.order)
+  const fallbackExtras = allServices.filter(s => s.order > 4 && s.level === "ok").sort((a, b) => a.order - b.order)
+  const services = [...alertExtras, ...coreServices, ...fallbackExtras].slice(0, maxCbsItems)
   const syncLabel = formatSyncTime(snapshot.fetchedAt) || "更新时间未知"
   const greetingText = holiday && showGreeting ? HOLIDAYS[holiday]?.greeting : null
   const midHeight = holiday ? 142 : (hasShopTheme ? 134 : 124)
@@ -325,7 +349,7 @@ export function ProLargeWidget({
         <VStack alignment="leading" spacing={0} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }}>
           {holiday ? (
             <>
-              <HolidayEnergyBar id={holiday} snapshot={snapshot} accentColor={accentColor} appearance={appearance} width={176} />
+              <HolidayEnergyBar id={holiday} snapshot={snapshot} accentColor={accentColor} appearance={appearance} width={156} />
               <Spacer minLength={1} />
               <HStack spacing={6}>
                 {metricCell("gauge.with.dots.needle.67percent", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
@@ -374,15 +398,25 @@ export function ProLargeWidget({
           </HStack>
         </VStack>
 
-        {/* 右栏（136pt / ~42%）：CBS 保养状态提示 */}
+        {/* 右栏（152pt / ~48%）：底盘/车机 + CBS 保养（机油/制动液/车辆检查/排放检测） */}
         <VStack
           alignment="leading"
           spacing={0}
           padding={hasTheme ? 5 : 0}
           background={hasTheme ? pillBg : "clear"}
           clipShape={{ type: "rect", cornerRadius: 8 }}
-          frame={{ width: 136, height: midHeight, alignment: "topLeading" }}
+          frame={{ width: 152, height: midHeight, alignment: "topLeading" }}
         >
+          {chassisLine ? (
+            <VStack spacing={0} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+              <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+                <Image systemName="info.circle" font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
+                <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{chassisLine}</Text>
+                <Spacer minLength={0} />
+              </HStack>
+              {services.length > 0 ? <Spacer minLength={1} /> : null}
+            </VStack>
+          ) : null}
           {services.length > 0 ? (
             services.map((svc, idx) => {
               const stIcon = svc.level === "ok" ? "checkmark.circle" : (svc.level === "warn" ? "exclamationmark.circle" : "xmark.circle")
@@ -413,20 +447,18 @@ export function ProLargeWidget({
 
       <Spacer minLength={0} />
 
-      {/* 底部整行：车辆大图 + 车况全正常时背景 ALL GOOD（对齐原版中号加粗黑/白风格） */}
+      {/* 底部整行：车辆大图 + 车况全正常时背景海报级 ALL GOOD（48pt 超粗紧排，D 自然藏在车窗后方） */}
       <ZStack frame={{ maxWidth: Infinity, maxHeight: carMaxHeight }}>
         {showAllGood ? (
-          <Text
-            font={34}
-            fontWeight="bold"
-            lineLimit={2}
-            foregroundStyle={labelColor}
-            opacity={hasTheme ? 0.9 : 1}
-            padding={{ leading: 2, top: 2 }}
+          <VStack
+            alignment="leading"
+            spacing={-8}
+            padding={{ leading: 2, top: 0 }}
             frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }}
           >
-            {"ALL\nGOOD"}
-          </Text>
+            <Text font={48} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.92 : 1} lineLimit={1}>ALL</Text>
+            <Text font={48} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.92 : 1} lineLimit={1}>GOOD</Text>
+          </VStack>
         ) : null}
         {car ? (
           <Image image={car} renderingMode="original" widgetAccentedRenderingMode="fullColor"

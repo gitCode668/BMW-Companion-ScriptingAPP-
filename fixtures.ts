@@ -34,6 +34,8 @@ export function makeDemoSnapshot(now = new Date()): VehicleSnapshot {
       displayName: "演示 · BMW i4",
       brand: "BMW",
       model: "i4 eDrive40",
+      bodyCode: "G26",
+      hmiVersion: "ID8",
       plateMasked: "沪A·•••28",
       plate: "沪A·D1238",
     },

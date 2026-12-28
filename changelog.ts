@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.43"
+export const CURRENT_VERSION = "0.6.44"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,15 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.44",
+    title: "补齐小/中号节日预览，右侧 CBS 顺序与底盘/车机展示",
+    notes: [
+      "外观预览页补齐小号与中号组件的 14 套内置节日主题预览。",
+      "大号组件右侧固定按顺序展示：底盘与车机系统 → 发动机机油 → 制动液 → 车辆检查 → 排放检测。",
+      "轮胎保养等其他 CBS 项目默认不占位置，仅在触发异常提醒时自动置顶显示。",
+    ],
+  },
   {
     version: "0.6.43",
     title: "独立命名：BMW MINI 小助手 Pro",

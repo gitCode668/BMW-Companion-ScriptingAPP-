@@ -360,10 +360,25 @@ export function chargingState(electric: Record<string, any>): ChargingState {
   return "unknown"
 }
 
+function normalizeHmiVersion(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined
+  const u = raw.trim().toUpperCase()
+  if (!u) return undefined
+  if (/^ID[5-9]$/.test(u) || /^ID8\.5$/.test(u)) return u
+  if (u.includes("IDC23") || u.includes("ID9")) return "ID9"
+  if (u.includes("MGU22") || u.includes("ID85") || u.includes("ID8_5")) return "ID8.5"
+  if (u.includes("MGU21") || u.includes("ID8")) return "ID8"
+  if (u.includes("MGU") || u.includes("ID7")) return "ID7"
+  if (u.includes("EVO") || u.includes("ID6")) return "ID6"
+  if (u.includes("NBT") || u.includes("ID5")) return "ID5"
+  return u.length <= 8 ? u : undefined
+}
+
 // 仅取已有档案和车辆列表中的明确车身字段，不从用户昵称或缺失的后门信号猜门数。
 function bodyMetadata(vehicle: RawVehicle, profile?: Record<string, unknown> | null) {
   let doorCount: VehicleSnapshot["identity"]["doorCount"]
   let bodyCode: string | undefined
+  let hmiVersion: string | undefined
   for (const source of [...vehicleFields(profile), ...vehicleFields(vehicle)]) {
     for (const value of [source.numberOfDoors, source.doorCount, source.numberOfSideDoors, source.sideDoorCount,
                          source.doorsCount, source.numDoors, source.numOfDoors, source.doors]) {
@@ -373,15 +388,21 @@ function bodyMetadata(vehicle: RawVehicle, profile?: Record<string, unknown> | n
         if (!doorCount || (doorCount < 4 && count >= 4)) doorCount = count
       }
     }
-    for (const value of [source.bodyCode, source.developmentCode, source.seriesCode, source.series?.code,
+    for (const value of [source.bodyCode, source.bodyType, source.developmentCode, source.seriesCode, source.series?.code,
                          source.series, source.developmentSeries, source.developmentSeriesCode, source.chassisCode]) {
       if (typeof value === "string" && /^[A-Z][0-9]{2}$/i.test(value.trim())) {
         const code = value.trim().toUpperCase()
         if (!bodyCode || /^(?:F55|F65|F54|F60|U25|R60|J05)$/.test(code)) bodyCode = code
       }
     }
+    if (!hmiVersion) {
+      for (const value of [source.hmiVersion, source.headUnit, source.hmi, source.headUnitType, source.infotainment]) {
+        const parsed = normalizeHmiVersion(value)
+        if (parsed) { hmiVersion = parsed; break }
+      }
+    }
   }
-  return { doorCount, bodyCode }
+  return { doorCount, bodyCode, hmiVersion }
 }
 
 function hasSideDetails(group: Record<string, unknown>): boolean {
