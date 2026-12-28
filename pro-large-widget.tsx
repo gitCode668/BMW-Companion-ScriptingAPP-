@@ -106,7 +106,22 @@ function formatCbsService(item: MaintenanceService): {
   key: string; name: string; icon: string; detail: string; level: "ok" | "warn" | "danger"; order: number
 } {
   const key = (item.type || "").trim().toUpperCase()
-  const meta = CBS_META[key] ?? { name: item.name || key || "保养项目", icon: "wrench.adjustable" }
+  const rawName = (item.name || "").trim()
+  let meta = CBS_META[key]
+  let order = CBS_ORDER[key] ?? 99
+  if (!meta) {
+    if (key.includes("OIL") || rawName.includes("机油")) {
+      meta = { name: "发动机机油", icon: "drop.fill" }; order = 1
+    } else if (key.includes("BRAKE_FLUID") || rawName.includes("制动液")) {
+      meta = { name: "制动液", icon: "exclamationmark.brakesignal" }; order = 2
+    } else if (key.includes("VEHICLE_CHECK") || rawName.includes("车辆检查")) {
+      meta = { name: "车辆检查", icon: "wrench.and.screwdriver" }; order = 3
+    } else if (key.includes("EXHAUST") || key.includes("EMISSION") || rawName.includes("排气") || rawName.includes("排放")) {
+      meta = { name: "排放检测", icon: "wind" }; order = 4
+    } else {
+      meta = { name: rawName || key || "保养项目", icon: "wrench.adjustable" }
+    }
+  }
   const st = (item.status || "OK").trim().toUpperCase()
   let dateStr = ""
   if (item.dateTime) {
@@ -123,7 +138,7 @@ function formatCbsService(item: MaintenanceService): {
   const level: "ok" | "warn" | "danger" =
     st === "OK" || st === "NORMAL" ? "ok"
       : (st === "RECOMMENDED" || st === "PENDING" ? "warn" : "danger")
-  return { key, name: meta.name, icon: meta.icon, detail, level, order: CBS_ORDER[key] ?? 99 }
+  return { key, name: meta.name, icon: meta.icon, detail, level, order }
 }
 
 function HolidayEnergyBar({ id, snapshot, accentColor, appearance, width = 156 }: {
@@ -413,30 +428,27 @@ export function ProLargeWidget({
           </HStack>
         </VStack>
 
-        {/* 右栏（152pt / ~48%）：底盘/车机 + CBS 保养（所有行直接平级排列，由外层 VStack 均分间距，防止 Spacer 撑爆遮挡） */}
+        {/* 右栏（152pt / ~48%）：底盘/车机 + CBS 保养（固定紧凑间距直排，无 Fragment/Spacer 避免被 SwiftUI 折叠） */}
         <VStack
           alignment="leading"
-          spacing={0}
+          spacing={hasTheme ? 2.5 : 3.5}
           padding={hasTheme ? 5 : 0}
           background={hasTheme ? pillBg : "clear"}
           clipShape={{ type: "rect", cornerRadius: 8 }}
           frame={{ width: 152, height: midHeight, alignment: "topLeading" }}
         >
           {chassisLine ? (
-            <>
-              <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                <Image systemName="info.circle" font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
-                <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{chassisLine}</Text>
-                <Spacer minLength={0} />
-              </HStack>
-              {services.length > 0 ? <Spacer minLength={0} /> : null}
-            </>
+            <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+              <Image systemName="info.circle" font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
+              <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{chassisLine}</Text>
+              <Spacer minLength={0} />
+            </HStack>
           ) : null}
           {services.length > 0 ? (
-            services.flatMap((svc, idx) => {
+            services.map((svc, idx) => {
               const stIcon = svc.level === "ok" ? "checkmark.circle" : (svc.level === "warn" ? "exclamationmark.circle" : "xmark.circle")
               const stColor = svc.level === "ok" ? okColor : (svc.level === "warn" ? warnColor : dangerColor)
-              const row = (
+              return (
                 <HStack key={`cbs-${svc.key}-${idx}`} spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
                   <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
                   <VStack alignment="leading" spacing={0}>
@@ -447,7 +459,6 @@ export function ProLargeWidget({
                   <Image systemName={stIcon} font={11} foregroundStyle={stColor} />
                 </HStack>
               )
-              return idx < services.length - 1 ? [row, <Spacer key={`cbs-sp-${idx}`} minLength={0} />] : [row]
             })
           ) : (
             <HStack spacing={4}>

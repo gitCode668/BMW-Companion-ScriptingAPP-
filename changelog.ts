@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.49"
+export const CURRENT_VERSION = "0.6.50"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,15 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.50",
+    title: "彻底修复大号右侧 CBS 保养明细只显示单行的问题",
+    notes: [
+      "右侧 CBS 栏彻底移除 JSX Fragment、flatMap 与行间 Spacer，改为原生固定紧凑间距 VStack + map 直排，杜绝 SwiftUI 渲染器折叠后续行。",
+      "恢复原版 CBS 请求头优先（适配 ID8/ID9，仅在空结果时回退 MGU 头），并识别「§排气检查」自动映射为排放检测图标。",
+      "若当前缓存缺失 CBS 明细，桌面组件满 1 分钟即自动补拉一次，无需苦等 30 分钟刷新间隔。",
+    ],
+  },
   {
     version: "0.6.49",
     title: "彻底修复右侧 CBS 保养明细偶发丢失回退为“状态良好”的问题",

@@ -36,7 +36,7 @@
   ],
   "description": "BMW/MINI vehicle widget Pro edition customized by Mason (based on 厦门硬骨头's BMW MINI Linker).",
   "permissions": null,
-  "version": "0.6.49",
+  "version": "0.6.50",
   "runInApp": false,
   "remoteResource": {
     "url": "https://github.com/gitCode668/BMW-Companion-ScriptingAPP-",

@@ -110,9 +110,11 @@ async function refreshWidgetSnapshotIfStale(snapshot: VehicleSnapshot, fault?: (
   if (snapshot.source === "network") {
     const fetched = Date.parse(snapshot.fetchedAt)
     const age = Date.now() - fetched
-    // 刷新间隔可在「设置 → 刷新间隔」自定义（默认 30 分钟）
+    // 刷新间隔可在「设置 → 刷新间隔」自定义（默认 30 分钟）；若上次缓存缺失 CBS 保养明细则满 1 分钟即自动补拉
     const intervalMinutes = loadSettings().refreshIntervalMinutes ?? 30
-    if (Number.isFinite(age) && age >= 0 && age < intervalMinutes * 60_000) return snapshot
+    const missingCbs = !snapshot.maintenance?.length
+    const minAgeMs = missingCbs ? 60_000 : intervalMinutes * 60_000
+    if (Number.isFinite(age) && age >= 0 && age < minAgeMs) return snapshot
   }
   try {
     return await refreshConnectedSnapshot()

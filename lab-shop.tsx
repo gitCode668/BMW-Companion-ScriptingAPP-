@@ -577,7 +577,7 @@ function ThemeShop({ initial }: { initial: Tab }) {
       // 列表中的每个主题仅含静图，不预先创建详情的车辆与渲染视图。
       await Navigation.present({ element: <NavigationStack>
         <ThemeDetail item={item} initialScene={scene} finish={() => { finished = true }} />
-      </NavigationStack>, newWindow: false, modalPresentationStyle: "overFullScreen" })
+      </NavigationStack>, modalPresentationStyle: "overFullScreen" })
       if (finished) close()
       else sync()
     } catch {
@@ -731,5 +731,5 @@ function ShopSession({ initial }: { initial: Tab }) {
 }
 
 export async function openThemeShop(initial: Tab = "daily"): Promise<void> {
-  await Navigation.present({ element: <NavigationStack><ShopSession initial={initial} /></NavigationStack>, newWindow: false, modalPresentationStyle: "overFullScreen" })
+  await Navigation.present({ element: <NavigationStack><ShopSession initial={initial} /></NavigationStack>, modalPresentationStyle: "overFullScreen" })
 }
