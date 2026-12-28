@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.40"
+export const CURRENT_VERSION = "0.6.41"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,15 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.41",
+    title: "Pro 大号组件升级：ALL GOOD 水印、内置 14 套节日主题 & 新版大号预览",
+    notes: [
+      "车辆全部状态正常时，大号组件底部车图背景自动展示柔和的 ALL GOOD 水印。",
+      "内置全部 14 套节日主题（含节日彩灯油量条与 1:1 高清插画），免口令免下载开箱即用。",
+      "外观与主题商店内的大号预览已同步切换为 Pro 双栏布局（无地图），所见即所得。",
+    ],
+  },
   {
     version: "0.6.40",
     title: "改进「节日优先」开关的显示兼容性",

@@ -11,19 +11,18 @@ import {
   Image,
   Rectangle,
   Script,
-  Spacer,
   Text,
   VStack,
   Widget,
   ZStack,
 } from "scripting"
-import type { MaintenanceService, TireState, VehicleSnapshot, WidgetAppearance } from "./domain"
+import type { VehicleSnapshot, WidgetAppearance } from "./domain"
 import { autoTheme } from "./holiday-window"
 import { fixedGreeting, type HolidayId } from "./holiday-calendar"
 import { savedSchedules } from "./holiday-sync"
-import { holidayMode, HOLIDAY_NAMES, isHolidayId } from "./holiday-themes"
-import { BrandLogo } from "./brand-logo"
-import { batteryPercentOf, doorWindowStatus, formatSyncTime, fuelPercentOf, lockInfo, primaryEnergyPercent } from "./formatters"
+import { holidayMode, isHolidayId } from "./holiday-themes"
+import { holidayWallpaper } from "./holiday-art"
+import { ProLargeWidget } from "./pro-large-widget"
 import { dashboardStyle, SmallWidget, MediumWidget, StatusBoard } from "./widget-dashboard"
 import { loadWidgetCar, loadWidgetLogo, widgetWallpaperPath } from "./widget-images"
 import { resolveWallpaperKind, wallpaperGradient } from "./wallpaper"
@@ -55,6 +54,13 @@ let APPEARANCE: WidgetAppearance = "system"
 
 function adaptive<T>(light: T, dark: T): T | DynamicImageSource<T> {
   return APPEARANCE === "system" ? { light, dark } : APPEARANCE === "dark" ? dark : light
+}
+
+function themedHolidayWallpaper(id: HolidayId, square: boolean): UIImage | DynamicImageSource<UIImage> | null {
+  if (APPEARANCE !== "system") return holidayWallpaper(id, square, APPEARANCE === "light")
+  const light = holidayWallpaper(id, square, true)
+  const dark = holidayWallpaper(id, square, false)
+  return light && dark ? { light, dark } : null
 }
 
 function deepLink(route: "overview" | "status" | "location"): string {
@@ -96,321 +102,6 @@ function BlendedMap({ map, photo, edge = "#111827" }: { map: WidgetMap; photo: b
       }}
     </GeometryReader>
   )
-}
-
-// ---------- Pro 大号双栏组件（58:42 紧凑动态双高度 + CBS 保养 + 三档胎压 + 车辆大图，无地图/无跳秒） ----------
-
-function threeTierTireColor(tire: TireState | undefined, normalColor: any, warnColor: any, dangerColor: any, unknownColor: any): any {
-  if (!tire || tire.pressureBar == null) return unknownColor
-  const v = tire.pressureBar
-  const t = tire.targetBar
-  const diff = t != null ? Number((v - t).toFixed(2)) : 0
-  if (v < 2.0 || (t != null && (diff <= -0.4 || diff >= 0.5))) return dangerColor
-  if (t != null && (diff <= -0.25 || diff >= 0.35)) return warnColor
-  if (tire.status === "warning") return warnColor
-  return normalColor
-}
-
-function formatCompactConsumption(raw?: string | number, fallbackUnit = "L/100km"): string {
-  if (raw == null || raw === "") return "—"
-  const text = String(raw).trim()
-  if (!text) return "—"
-  if (/[a-zA-Z]/.test(text)) return text.replace(/\s+/g, "")
-  return `${text}${fallbackUnit}`
-}
-
-function largeFuelText(snapshot: VehicleSnapshot): string {
-  const e = snapshot.energy
-  const pctValue = e.type === "electric" ? batteryPercentOf(snapshot)
-    : e.type === "fuel" ? fuelPercentOf(snapshot)
-    : primaryEnergyPercent(snapshot)
-  const pct = pctValue != null ? `${Math.round(pctValue)}%` : ""
-  const liters = e.remainingLiters != null ? `${Math.round(e.remainingLiters)}L` : ""
-  if (liters && pct) return `${liters}/${pct}`
-  return pct || liters || "—"
-}
-
-const CBS_META: Record<string, { name: string; icon: string }> = {
-  OIL: { name: "发动机机油", icon: "drop.fill" },
-  ENGINE_OIL: { name: "发动机机油", icon: "drop.fill" },
-  ENGINEOIL: { name: "发动机机油", icon: "drop.fill" },
-  BRAKE_FLUID: { name: "制动液", icon: "exclamationmark.brakesignal" },
-  BRAKEFLUID: { name: "制动液", icon: "exclamationmark.brakesignal" },
-  VEHICLE_CHECK: { name: "车辆检查", icon: "wrench.and.screwdriver" },
-  VEHICLECHECK: { name: "车辆检查", icon: "wrench.and.screwdriver" },
-  VEHICLE_TUV: { name: "车辆年检", icon: "doc.text.magnifyingglass" },
-  STATUTORY_INSPECTION: { name: "车辆年检", icon: "doc.text.magnifyingglass" },
-  STATUTORY_EXHAUST_INSPECTION: { name: "排放检测", icon: "wind" },
-  EXHAUST_INSPECTION: { name: "排放检测", icon: "wind" },
-  TIRE_WEAR_FRONT: { name: "前胎保养", icon: "circle.circle" },
-  TIRE_WEAR_REAR: { name: "后胎保养", icon: "circle.circle" },
-  BRAKE_PADS_FRONT: { name: "前刹车片", icon: "record.circle" },
-  BRAKE_PADS_REAR: { name: "后刹车片", icon: "record.circle" },
-  SPARK_PLUGS: { name: "火花塞", icon: "bolt.circle" },
-  WASHING_FLUID: { name: "玻璃水", icon: "drop" },
-}
-
-function formatCbsService(item: MaintenanceService): {
-  name: string; icon: string; detail: string; level: "ok" | "warn" | "danger"
-} {
-  const key = (item.type || "").trim().toUpperCase()
-  const meta = CBS_META[key] ?? { name: item.name || key || "保养项目", icon: "wrench.adjustable" }
-  const st = (item.status || "OK").trim().toUpperCase()
-  let dateStr = ""
-  if (item.dateTime) {
-    const m = item.dateTime.match(/(\d{4})[-/.](\d{1,2})/)
-    if (m) dateStr = `${m[1]}年${String(m[2]).padStart(2, "0")}月`
-  }
-  const kmStr = item.mileageKm != null && item.mileageKm > 0 ? `${Math.round(item.mileageKm)}km` : ""
-  let detail = ""
-  if (dateStr && kmStr) detail = `${dateStr}/${kmStr}`
-  else if (dateStr) detail = `${dateStr}到期`
-  else if (kmStr) detail = `剩余${kmStr}`
-  else if (item.description) detail = item.description.slice(0, 14)
-  else detail = st === "OK" || st === "NORMAL" ? "良好" : (st === "RECOMMENDED" || st === "PENDING" ? "建议保养" : "已过期")
-  const level: "ok" | "warn" | "danger" =
-    st === "OK" || st === "NORMAL" ? "ok"
-      : (st === "RECOMMENDED" || st === "PENDING" ? "warn" : "danger")
-  return { name: meta.name, icon: meta.icon, detail, level }
-}
-
-function LargeWidget({ style, snapshot, car, logo, privacy, themePanel, nested = false }: {
-  style: ReturnType<typeof dashboardStyle>
-  snapshot: VehicleSnapshot
-  car: UIImage | null
-  logo: UIImage | null
-  privacy: boolean
-  themePanel?: NonNullable<ReturnType<typeof labScene>> | null
-  nested?: boolean
-}) {
-  const settings = style.settings
-  const hasTheme = !!themePanel
-  const darkTheme = themePanel?.dark ?? false
-  const labelColor: any = hasTheme ? (themePanel!.scene.ink as Color) : style.darkColor("label")
-  const secColor: any = hasTheme ? (darkTheme ? "rgba(255,255,255,0.78)" : "rgba(17,35,57,0.68)") : style.darkColor("secondaryLabel")
-  const terColor: any = hasTheme ? (darkTheme ? "rgba(255,255,255,0.58)" : "rgba(17,35,57,0.5)") : style.darkColor("tertiaryLabel")
-  const accentColor: any = hasTheme ? (themePanel!.scene.accent as Color) : style.widgetAccent()
-  const pillBg: any = hasTheme ? (darkTheme ? "rgba(4,19,38,0.68)" : "rgba(255,255,255,0.85)") : undefined
-  const okColor: any = hasTheme ? (darkTheme ? "#61EEA8" : "#006642") : "#30D158"
-  const warnColor: any = hasTheme ? (darkTheme ? "#FF9F0A" : "#99460C") : "#FF9F0A"
-  const dangerColor: any = hasTheme ? (darkTheme ? "#FF776C" : "#B22431") : "#FF453A"
-  const unknownColor: any = hasTheme ? (darkTheme ? "#C5CAD2" : "#526277") : "#8E8E93"
-  const driveColor: any = hasTheme ? (darkTheme ? "#65C9FF" : "#035CA4") : "#0A84FF"
-
-  const info = lockInfo(snapshot)
-  const lockColor = info.driving ? driveColor : info.unknown ? unknownColor : info.locked ? okColor : dangerColor
-  const lockIcon = info.driving ? "car.fill" : info.locked ? "lock.shield.fill" : "xmark.shield.fill"
-
-  const dw = doorWindowStatus(snapshot)
-  const dwSafe = dw.safe && !style.failed
-  const dwRaw = style.failed ? "刷新失败" : dw.text
-  const dwText = dwRaw.length > 12
-    ? (dwRaw.includes("车门") && dwRaw.includes("车窗") && !dwRaw.includes("天窗") && !dwRaw.includes("后备箱") && !dwRaw.includes("引擎盖")
-      ? "车门和车窗未关闭"
-      : "多处未关闭")
-    : dwRaw
-  const dwColor = dwSafe ? okColor : warnColor
-
-  const isElec = snapshot.energy.type === "electric"
-  const fallbackUnit = isElec ? "kWh/100km" : "L/100km"
-  const consIcon = isElec ? "bolt.fill" : "flame.fill"
-  const energyIconName = isElec ? "bolt.fill" : "fuelpump.fill"
-  const recentCons = formatCompactConsumption(
-    snapshot.energy.consumptionLastTrip ?? snapshot.energy.consumption ?? snapshot.energy.consumptionMonthly,
-    fallbackUnit,
-  )
-  const services = (snapshot.maintenance ?? []).map(formatCbsService).sort((a, b) => {
-    const rank = { danger: 0, warn: 1, ok: 2 }
-    return rank[a.level] - rank[b.level]
-  }).slice(0, 5)
-  const syncLabel = formatSyncTime(snapshot.fetchedAt) || "更新时间未知"
-  const greetingText = HOLIDAY && SHOW_GREETING ? HOLIDAY_NAMES[HOLIDAY]?.name : null
-  const midHeight = hasTheme ? 134 : 124
-  const onDark: boolean | "system" = hasTheme ? darkTheme : style.onDarkSurface()
-
-  const metricCell = (icon: string, value: string, sub?: string) => (
-    <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-      <Image systemName={icon} font={10} foregroundStyle={accentColor} frame={{ width: 13 }} />
-      <HStack alignment="firstTextBaseline" spacing={1}>
-        <Text font={11} fontWeight="semibold" lineLimit={1} minScaleFactor={0.68}>{value}</Text>
-        {sub ? <Text font={8} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.7}>{sub}</Text> : null}
-      </HStack>
-      <Spacer minLength={0} />
-    </HStack>
-  )
-
-  const tireRow = (left?: TireState, right?: TireState) => {
-    const target = left?.targetBar ?? right?.targetBar
-    return (
-      <HStack spacing={4} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-        <HStack spacing={2} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-          <Image systemName="l.circle" font={10} foregroundStyle={secColor} />
-          <Text font={10} fontWeight="semibold" foregroundStyle={threeTierTireColor(left, labelColor, warnColor, dangerColor, unknownColor)} lineLimit={1} minScaleFactor={0.7}>
-            {left?.pressureBar != null ? `${left.pressureBar.toFixed(1)}Bar` : "—"}
-          </Text>
-        </HStack>
-        <HStack spacing={2} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-          <Image systemName="r.circle" font={10} foregroundStyle={secColor} />
-          <Text font={10} fontWeight="semibold" foregroundStyle={threeTierTireColor(right, labelColor, warnColor, dangerColor, unknownColor)} lineLimit={1} minScaleFactor={0.7}>
-            {right?.pressureBar != null ? `${right.pressureBar.toFixed(1)}Bar` : "—"}
-          </Text>
-        </HStack>
-        <HStack spacing={2} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-          <Image systemName="checkmark.seal" font={9} foregroundStyle={terColor} />
-          <Text font={9.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.7}>
-            {target != null ? `${target.toFixed(1)}Bar` : "—"}
-          </Text>
-        </HStack>
-      </HStack>
-    )
-  }
-
-  const rootProps = nested ? {} : {
-    widgetURL: style.widgetURL,
-    widgetBackground: hasTheme ? (themePanel!.scene.paper as Color) : style.widgetBackground,
-  }
-
-  const inner = (
-    <VStack
-      alignment="leading"
-      spacing={5}
-      padding={12}
-      frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }}
-      {...rootProps}
-      foregroundStyle={labelColor}
-    >
-      {/* 顶部独占一行：车辆名称 + 节日标记 + 车牌 + 锁车 + 品牌标 */}
-      <HStack spacing={6} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-        <Text font={19} fontWeight="bold" lineLimit={1} minScaleFactor={0.6}>
-          {snapshot.identity.displayName}
-        </Text>
-        {greetingText ? (
-          <HStack spacing={2} foregroundStyle={accentColor}>
-            <Image systemName="sparkles" font={9} />
-            <Text font={9} fontWeight="medium" lineLimit={1}>{greetingText}</Text>
-          </HStack>
-        ) : null}
-        <Spacer minLength={0} />
-        {settings.showPlate !== false && (snapshot.identity.plate || snapshot.identity.plateMasked) ? (
-          <Text font={8.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.6}
-            padding={hasTheme ? { horizontal: 4, vertical: 2 } : 0}
-            background={hasTheme ? pillBg : "clear"}
-            clipShape={{ type: "rect", cornerRadius: 4 }}>
-            {snapshot.identity.plate ?? snapshot.identity.plateMasked ?? ""}
-          </Text>
-        ) : null}
-        <HStack spacing={3} padding={{ horizontal: 7, vertical: hasTheme ? 1.5 : 3 }} background={hasTheme ? pillBg : `${lockColor}1A` as any} clipShape={{ type: "capsule", style: "continuous" }}>
-          <Image systemName={lockIcon} font={9} foregroundStyle={lockColor} />
-          <Text font={9} fontWeight="semibold" lineLimit={1} minScaleFactor={0.7} foregroundStyle={lockColor}>{info.text}</Text>
-        </HStack>
-        <BrandLogo brand={snapshot.identity.brand} size={20} onDark={onDark} vin={snapshot.vin} custom={logo} />
-      </HStack>
-
-      {/* 中间左右两栏：58:42 动态等高对齐 */}
-      <HStack alignment="top" spacing={8} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }}>
-        <VStack alignment="leading" spacing={0} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }}>
-          <HStack spacing={6}>
-            {metricCell("car.2.fill", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
-            {metricCell("map.fill", snapshot.energy.rangeKm != null ? `${snapshot.energy.rangeKm}` : "—", "km")}
-          </HStack>
-          <Spacer minLength={1} />
-          <HStack spacing={6}>
-            {metricCell(energyIconName, largeFuelText(snapshot))}
-            {metricCell(consIcon, recentCons)}
-          </HStack>
-          <Spacer minLength={1} />
-          {snapshot.tires ? (
-            <VStack alignment="leading" spacing={2}>
-              {tireRow(snapshot.tires.frontLeft, snapshot.tires.frontRight)}
-              {tireRow(snapshot.tires.rearLeft, snapshot.tires.rearRight)}
-            </VStack>
-          ) : null}
-          <Spacer minLength={1} />
-          <HStack spacing={5} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-            <HStack spacing={3}>
-              <Image systemName="clock.fill" font={9} foregroundStyle={secColor} />
-              <Text font={9} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.7}>
-                {style.failed ? `${syncLabel} · 失败` : syncLabel}
-              </Text>
-            </HStack>
-            <HStack spacing={3} padding={{ horizontal: 7, vertical: hasTheme ? 1.5 : 3 }} background={hasTheme ? pillBg : `${dwColor}1A` as any} clipShape={{ type: "capsule", style: "continuous" }}>
-              <Image systemName={dwSafe ? "checkmark.shield.fill" : "exclamationmark.triangle.fill"} font={9} foregroundStyle={dwColor} />
-              <Text font={9} fontWeight="semibold" foregroundStyle={dwColor} lineLimit={1} minScaleFactor={0.72}>{dwText}</Text>
-            </HStack>
-          </HStack>
-          <Spacer minLength={1} />
-          <HStack alignment="top" spacing={3}>
-            <Image systemName="location.fill" font={9} foregroundStyle={secColor} />
-            <Text font={9} foregroundStyle={secColor} lineLimit={2}>
-              {privacy ? "位置已隐藏" : (snapshot.location?.address ?? "位置不可用")}
-            </Text>
-          </HStack>
-        </VStack>
-
-        {/* 右栏（136pt / ~42%）：CBS 保养状态提示 */}
-        <VStack
-          alignment="leading"
-          spacing={0}
-          padding={hasTheme ? 5 : 0}
-          background={hasTheme ? pillBg : "clear"}
-          clipShape={{ type: "rect", cornerRadius: 8 }}
-          frame={{ width: 136, height: midHeight, alignment: "topLeading" }}
-        >
-          {services.length > 0 ? (
-            services.map((svc, idx) => {
-              const stIcon = svc.level === "ok" ? "checkmark.circle" : (svc.level === "warn" ? "exclamationmark.circle" : "xmark.circle")
-              const stColor = svc.level === "ok" ? okColor : (svc.level === "warn" ? warnColor : dangerColor)
-              return (
-                <VStack key={`${svc.name}-${idx}`} spacing={0} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                  <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                    <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 11 }} />
-                    <VStack alignment="leading" spacing={0}>
-                      <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.8}>{svc.name}</Text>
-                      <Text font={7.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.65}>{svc.detail}</Text>
-                    </VStack>
-                    <Spacer minLength={0} />
-                    <Image systemName={stIcon} font={11} foregroundStyle={stColor} />
-                  </HStack>
-                  {idx < services.length - 1 ? <Spacer minLength={1} /> : null}
-                </VStack>
-              )
-            })
-          ) : (
-            <HStack spacing={4}>
-              <Image systemName="checkmark.shield.fill" font={11} foregroundStyle={okColor} />
-              <Text font={9.5} foregroundStyle={secColor}>车辆保养状态良好</Text>
-            </HStack>
-          )}
-        </VStack>
-      </HStack>
-
-      <Spacer minLength={0} />
-
-      {/* 底部整行：车辆大图（无地图） */}
-      <ZStack frame={{ maxWidth: Infinity, maxHeight: hasTheme ? 158 : 168 }}>
-        {car ? (
-          <Image image={car} renderingMode="original" widgetAccentedRenderingMode="fullColor"
-            resizable scaleToFit frame={{ maxWidth: Infinity, maxHeight: hasTheme ? 158 : 168 }} />
-        ) : (
-          <Image systemName="car.side.fill" font={46} foregroundStyle={accentColor} />
-        )}
-      </ZStack>
-    </VStack>
-  )
-
-  if (themePanel?.path) {
-    return (
-      <GeometryReader>
-        {({ size: { width, height } }) => (
-          <ZStack frame={{ width, height }} clipped {...rootProps}>
-            <Image filePath={themePanel.path} renderingMode="original" widgetAccentedRenderingMode="fullColor" resizable scaleToFill frame={{ width, height }} clipped />
-            {inner}
-          </ZStack>
-        )}
-      </GeometryReader>
-    )
-  }
-  return inner
 }
 
 // 组件自动刷新：保存的快照超过设定间隔 → 向 BMW 拉取最新车况；
@@ -696,11 +387,11 @@ async function main() {
           present(<ZStack frame={{maxWidth:Infinity,maxHeight:Infinity,alignment:"topLeading"}}
             widgetURL={url} widgetBackground={{light:light.scene.paper as Color,dark:dark.scene.paper as Color}}>
             <EnvironmentValuesReader keys={["colorScheme"]}>
-              {({colorScheme}) => <LargeWidget style={proStyle} snapshot={snapshot} car={car} logo={logo} privacy={privacy} themePanel={(colorScheme ?? Device.colorScheme) === "dark" ? dark : light} nested />}
+              {({colorScheme}) => <ProLargeWidget style={proStyle} snapshot={snapshot} car={car} logo={logo} privacy={privacy} appearance={APPEARANCE} holiday={HOLIDAY} showGreeting={SHOW_GREETING} themePanel={(colorScheme ?? Device.colorScheme) === "dark" ? dark : light} nested />}
             </EnvironmentValuesReader>
           </ZStack>)
         } else {
-          present(<LargeWidget style={proStyle} snapshot={snapshot} car={car} logo={logo} privacy={privacy} themePanel={panel} />)
+          present(<ProLargeWidget style={proStyle} snapshot={snapshot} car={car} logo={logo} privacy={privacy} appearance={APPEARANCE} holiday={HOLIDAY} showGreeting={SHOW_GREETING} themePanel={panel} />)
         }
         return
       }
@@ -759,6 +450,9 @@ async function main() {
       return
     }
 
+    const builtInHolidayImg = !panel && HOLIDAY
+      ? themedHolidayWallpaper(HOLIDAY, small || isSystemLarge)
+      : null
     const url = deepLink("overview")
     const style = dashboardStyle({
       settings,
@@ -766,7 +460,7 @@ async function main() {
       kind: wallpaper ? "photo" : gradient ? "color" : "none",
       failed: WIDGET_REFRESH_FAILED,
       widgetURL: url,
-      widgetBackground: wallpaper ? undefined : gradient ?? adaptive(CARD_BG.light, CARD_BG.dark),
+      widgetBackground: (wallpaper || builtInHolidayImg) ? undefined : gradient ?? adaptive(CARD_BG.light, CARD_BG.dark),
     })
     let content
     switch (family) {
@@ -779,11 +473,15 @@ async function main() {
       case "systemLarge":
       case "systemExtraLarge":
         content = (
-          <LargeWidget
+          <ProLargeWidget
             style={style}
             snapshot={snapshot}
             car={car} logo={logo}
             privacy={privacy}
+            appearance={APPEARANCE}
+            holiday={HOLIDAY}
+            showGreeting={SHOW_GREETING}
+            builtInHolidayImg={builtInHolidayImg}
           />
         )
         break
@@ -791,8 +489,24 @@ async function main() {
         content = <SmallWidget style={style} snapshot={snapshot} car={car} logo={logo} />
     }
 
-    // 自定义相册壁纸：小/中/大号均铺满整个组件
-    if (wallpaper) {
+    // 自定义相册壁纸 / 内置节日壁纸（小/中号）：铺满整个组件
+    if (builtInHolidayImg && !large) {
+      const baseContent = content
+      content = (
+        <GeometryReader>
+          {(proxy) => {
+            const width = proxy.size.width
+            const height = proxy.size.height
+            return (
+              <ZStack frame={{ width, height }} clipped>
+                <Image image={builtInHolidayImg} widgetAccentedRenderingMode="fullColor" resizable scaleToFill frame={{ width, height }} clipped />
+                {baseContent}
+              </ZStack>
+            )
+          }}
+        </GeometryReader>
+      )
+    } else if (wallpaper) {
       const baseContent = content
       content = (
         <GeometryReader>

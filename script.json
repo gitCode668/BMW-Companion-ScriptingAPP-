@@ -31,7 +31,7 @@
   ],
   "description": "A BMW-series vehicle widget made by 厦门硬骨头.",
   "permissions": null,
-  "version": "0.6.40-pro",
+  "version": "0.6.41",
   "runInApp": false,
   "remoteResource": {
     "url": "https://github.com/gitCode668/BMW-Companion-ScriptingAPP-",
