@@ -83,7 +83,7 @@ function DesktopPreview({data,theme,holidayId,format,scheme,availableWidth}:{sch
                 <WidgetForeground variant={small?"small":"wide"} width={base} height={baseHeight} snapshot={snapshot}
                   car={data.car ?? loadWidgetCar(snapshot.vin,undefined,quality)}
                   logo={data.logo ?? loadWidgetLogo(snapshot.vin,undefined,quality)}
-                  settings={settings} kind="none" />
+                  settings={settings} kind="none" holiday={holidayId} appearance={scheme} />
               </ZStack>
             ) : <DashboardPreview data={data} variant={small?"small":"wide"} width={base} squareEdges={false}/>
           )}

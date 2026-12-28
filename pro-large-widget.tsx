@@ -295,17 +295,20 @@ export function ProLargeWidget({
     )
   }
 
+  const hasBgImage = !!(themePanel?.path || builtInHolidayImg || customPhoto)
   const rootProps = nested ? {} : {
     widgetURL: style.widgetURL,
-    widgetBackground: hasShopTheme
-      ? (themePanel!.scene.paper as Color)
-      : builtInHoliday
-        ? adaptiveVal(
-            appearance,
-            wallpaperGradient(builtInHoliday.dayBase, builtInHoliday.dayGlow),
-            wallpaperGradient(builtInHoliday.base, builtInHoliday.glow),
-          )
-        : style.widgetBackground,
+    widgetBackground: hasBgImage
+      ? undefined
+      : hasShopTheme
+        ? (themePanel!.scene.paper as Color)
+        : builtInHoliday
+          ? adaptiveVal(
+              appearance,
+              wallpaperGradient(builtInHoliday.dayBase, builtInHoliday.dayGlow),
+              wallpaperGradient(builtInHoliday.base, builtInHoliday.glow),
+            )
+          : style.widgetBackground,
   }
 
   const inner = (
@@ -314,7 +317,7 @@ export function ProLargeWidget({
       spacing={5}
       padding={12}
       frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }}
-      {...rootProps}
+      {...(hasBgImage ? {} : rootProps)}
       foregroundStyle={labelColor}
     >
       {/* 顶部独占一行：车辆名称 + 节日问候 + 车牌 + 锁车 + 品牌标 */}
@@ -447,25 +450,27 @@ export function ProLargeWidget({
 
       <Spacer minLength={0} />
 
-      {/* 底部整行：车辆大图 + 车况全正常时背景海报级 ALL GOOD（48pt 超粗紧排，D 自然藏在车窗后方） */}
+      {/* 底部整行：车辆大图 + 车况全正常时背景海报级 ALL GOOD（上移错位，清晰露出 GOO，仅 D 轻藏车窗后） */}
       <ZStack frame={{ maxWidth: Infinity, maxHeight: carMaxHeight }}>
         {showAllGood ? (
           <VStack
             alignment="leading"
-            spacing={-8}
-            padding={{ leading: 2, top: 0 }}
+            spacing={-10}
+            offset={{ x: 0, y: -10 }}
             frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }}
           >
-            <Text font={48} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.92 : 1} lineLimit={1}>ALL</Text>
-            <Text font={48} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.92 : 1} lineLimit={1}>GOOD</Text>
+            <Text font={46} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.94 : 1} lineLimit={1}>ALL</Text>
+            <Text font={46} fontWeight="heavy" foregroundStyle={labelColor} opacity={hasTheme ? 0.94 : 1} lineLimit={1}>GOOD</Text>
           </VStack>
         ) : null}
-        {car ? (
-          <Image image={car} renderingMode="original" widgetAccentedRenderingMode="fullColor"
-            resizable scaleToFit frame={{ maxWidth: Infinity, maxHeight: carMaxHeight }} />
-        ) : (
-          <Image systemName="car.side.fill" font={46} foregroundStyle={accentColor} />
-        )}
+        <VStack alignment="center" spacing={0} padding={{ top: 14, leading: 14 }} frame={{ maxWidth: Infinity, maxHeight: carMaxHeight, alignment: "bottom" }}>
+          {car ? (
+            <Image image={car} renderingMode="original" widgetAccentedRenderingMode="fullColor"
+              resizable scaleToFit frame={{ maxWidth: Infinity, maxHeight: carMaxHeight - 14 }} />
+          ) : (
+            <Image systemName="car.side.fill" font={46} foregroundStyle={accentColor} />
+          )}
+        </VStack>
       </ZStack>
     </VStack>
   )

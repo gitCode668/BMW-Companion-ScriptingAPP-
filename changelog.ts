@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.44"
+export const CURRENT_VERSION = "0.6.47"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,28 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.47",
+    title: "更新二开作者署名与项目简介",
+    notes: [
+      "作者署名更新为 Mason，并在贡献者与简介中保留原作者「厦门硬骨头」署名致谢。",
+    ],
+  },
+  {
+    version: "0.6.46",
+    title: "小/中号组件图标同步节日主题配色",
+    notes: [
+      "修复小号与中号组件在开启内置节日主题时图标仍为默认蓝色的问题，现自动跟随节日主色（如春节金色、圣诞松绿等）。",
+    ],
+  },
+  {
+    version: "0.6.45",
+    title: "修复大号桌面节日背景图显示，优化 ALL GOOD 露字位置",
+    notes: [
+      "修复桌面大号组件中渐变背景覆盖内置节日插画的问题，现可完整显示高清节日背景图。",
+      "将 ALL GOOD 上移 10pt 并微调车图下右错位，清晰露出 GOO 字母、仅 D 轻藏前挡风玻璃后方。",
+    ],
+  },
   {
     version: "0.6.44",
     title: "补齐小/中号节日预览，右侧 CBS 顺序与底盘/车机展示",

@@ -457,6 +457,7 @@ async function main() {
     const style = dashboardStyle({
       settings,
       appearance: APPEARANCE,
+      holiday: !panel ? HOLIDAY : null,
       kind: wallpaper ? "photo" : gradient ? "color" : "none",
       failed: WIDGET_REFRESH_FAILED,
       widgetURL: url,

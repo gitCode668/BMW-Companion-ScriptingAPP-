@@ -10,6 +10,8 @@ import {
   ZStack,
 } from "scripting"
 import type { CompanionSettings, VehicleSnapshot, WallpaperKind, WidgetAppearance } from "./domain"
+import type { HolidayId } from "./holiday-calendar"
+import { HOLIDAYS } from "./holiday-themes"
 import type { WallpaperVariant } from "./assets"
 import { widgetUpdateTime, WidgetTimeLabel } from "./widget-time"
 import { BrandLogo } from "./brand-logo"
@@ -50,6 +52,7 @@ interface DashboardOptions {
   settings: CompanionSettings
   kind: WallpaperKind
   appearance: WidgetAppearance
+  holiday?: HolidayId | null
   failed?: boolean
   widgetURL?: string
   widgetBackground?: CommonViewProps["widgetBackground"]
@@ -57,19 +60,28 @@ interface DashboardOptions {
 
 // 每个预览都有自己的配色。设置页、裁切页和桌面可独立渲染，不依赖最后一次写入的全局变量。
 export function dashboardStyle({
-  settings, kind, appearance, failed = false, widgetURL, widgetBackground,
+  settings, kind, appearance, holiday = null, failed = false, widgetURL, widgetBackground,
 }: DashboardOptions) {
   const lightGradient = kind === "color" && isLightGradient(settings.wallpaperColorTop, settings.wallpaperColorBottom)
-  function widgetAccent(): typeof ACCENT {
-    return ACCENT
+  const holidayAdaptive = <T,>(light: T, dark: T): any =>
+    appearance === "system" ? { light, dark } : appearance === "dark" ? dark : light
+  const hStyle = holiday ? HOLIDAYS[holiday] : null
+
+  function widgetAccent(): any {
+    return hStyle ? holidayAdaptive(hStyle.dayAccent, hStyle.accent) : ACCENT
   }
 
-  function stateColors() {
-    return { driving: "#0A84FF", locked: "#30D158", unknown: "#8E8E93", unlocked: "#FF453A" }
+  function stateColors(): any {
+    return hStyle ? {
+      driving: holidayAdaptive("#035CA4", "#65C9FF"),
+      locked: holidayAdaptive("#006642", "#61EEA8"),
+      unknown: holidayAdaptive("#526277", "#C5CAD2"),
+      unlocked: holidayAdaptive("#B22431", "#FF776C"),
+    } : { driving: "#0A84FF", locked: "#30D158", unknown: "#8E8E93", unlocked: "#FF453A" }
   }
 
-  function warningColor() {
-    return "#FF9F0A"
+  function warningColor(): any {
+    return hStyle ? holidayAdaptive("#99460C", "#FF9F0A") : "#FF9F0A"
   }
 
   function lockTint(info: ReturnType<typeof lockInfo>) {
@@ -84,6 +96,15 @@ export function dashboardStyle({
   }
 
   function darkColor(name: string): any {
+    if (hStyle) {
+      switch (name) {
+        case "label": return holidayAdaptive("#112339", "#FFFFFF")
+        case "secondaryLabel": return holidayAdaptive("#405368", "rgba(255,255,255,0.78)")
+        case "tertiaryLabel": return holidayAdaptive("#526277", "rgba(255,255,255,0.65)")
+        case "secondarySystemBackground":
+        case "tertiarySystemBackground": return holidayAdaptive("#E3ECF5", "#192738")
+      }
+    }
     if (kind === "photo") return whiteText(name)
     if (kind === "color") return lightGradient ? darkText(name) : whiteText(name)
     if (appearance === "system") return name
@@ -406,7 +427,7 @@ function LockBadge({ style, snapshot, pending }: { style: DashboardStyle; snapsh
 }
 
 // 先按桌面组件的逻辑宽度布局，再整体等比缩放。避免窄屏的列表内边距挤压车图和车况文字。
-export function WidgetForeground({ variant, width, height, snapshot, car, carContent, logo, logoContent, kind, settings }: {
+export function WidgetForeground({ variant, width, height, snapshot, car, carContent, logo, logoContent, kind, settings, holiday = null, appearance }: {
   variant: WallpaperVariant
   width: number
   height: number
@@ -417,10 +438,12 @@ export function WidgetForeground({ variant, width, height, snapshot, car, carCon
   logoContent?: VirtualNode
   kind: WallpaperKind
   settings: CompanionSettings
+  holiday?: HolidayId | null
+  appearance?: WidgetAppearance
 }) {
   // GeometryReader 首次布局可能尚未取得尺寸，避免向原生视图传入无效的缩放比例。
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
-  const style = dashboardStyle({ settings, kind, appearance: widgetAppearance(settings) })
+  const style = dashboardStyle({ settings, kind, appearance: appearance ?? widgetAppearance(settings), holiday })
   const boardWidth = variant === "small" ? 158 : 338
   const scale = width / boardWidth
   const boardHeight = height / scale

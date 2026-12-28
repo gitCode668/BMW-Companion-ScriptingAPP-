@@ -2,8 +2,8 @@
   "icon": "car.side.fill",
   "name": "BMW MINI Linker Pro",
   "author": {
-    "name": "厦门硬骨头",
-    "homepage": null,
+    "name": "Mason",
+    "homepage": "https://github.com/gitCode668/BMW-Companion-ScriptingAPP-",
     "email": null
   },
   "localizedNames": {
@@ -12,26 +12,31 @@
   "color": "#166DFF",
   "entry": "index.tsx",
   "localizedDescriptions": {
-    "zh-Hans": "由厦门硬骨头制作的宝马系车辆小组件（Pro 大号双栏增强版）"
+    "zh-Hans": "基于 厦门硬骨头 原版二开优化：双栏 CBS 保养、三档胎压、内置 14 套节日主题与车辆大图展示"
   },
   "intentInputTypes": [
     "texts"
   ],
   "contributors": [
     {
+      "name": "厦门硬骨头",
+      "email": null,
+      "homepage": "https://github.com/zy5120/BMW-Companion-ScriptingAPP-"
+    },
+    {
       "name": "没带伞",
-      "homepage": null,
-      "email": null
+      "email": null,
+      "homepage": null
     },
     {
       "name": "Scripting作者",
-      "homepage": null,
-      "email": null
+      "email": null,
+      "homepage": null
     }
   ],
-  "description": "A BMW-series vehicle widget made by 厦门硬骨头.",
+  "description": "BMW/MINI vehicle widget Pro edition customized by Mason (based on 厦门硬骨头's BMW MINI Linker).",
   "permissions": null,
-  "version": "0.6.44",
+  "version": "0.6.47",
   "runInApp": false,
   "remoteResource": {
     "url": "https://github.com/gitCode668/BMW-Companion-ScriptingAPP-",
