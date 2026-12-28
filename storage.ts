@@ -112,10 +112,10 @@ export function loadSettings(): CompanionSettings {
   return legacy as unknown as CompanionSettings
 }
 
-// 所有系统默认使用轻量档，保留用户手动选择的清晰度。
+// Pro 版默认使用原图清晰度，保留用户手动切换为轻量或清晰档的能力。
 export function widgetImageQuality(settings: Pick<CompanionSettings, "imageQuality"> = loadSettings()): ImageQuality {
   const choice = settings.imageQuality
-  return choice === "clear" || choice === "original" ? choice : "compact"
+  return choice === "compact" || choice === "clear" || choice === "original" ? choice : "original"
 }
 
 // 沿用原有开关，预览中的临时配色不会写入共享设置。

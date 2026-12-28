@@ -1,13 +1,13 @@
 {
   "icon": "car.side.fill",
-  "name": "BMW MINI Linker",
+  "name": "BMW MINI Linker Pro",
   "author": {
     "name": "厦门硬骨头",
     "homepage": null,
     "email": null
   },
   "localizedNames": {
-    "zh-Hans": "BMW MINI 小助手"
+    "zh-Hans": "BMW MINI 小助手 Pro"
   },
   "color": "#166DFF",
   "entry": "index.tsx",
@@ -31,7 +31,7 @@
   ],
   "description": "A BMW-series vehicle widget made by 厦门硬骨头.",
   "permissions": null,
-  "version": "0.6.41",
+  "version": "0.6.43",
   "runInApp": false,
   "remoteResource": {
     "url": "https://github.com/gitCode668/BMW-Companion-ScriptingAPP-",

@@ -445,7 +445,8 @@ function current(id: string): Revision | null {
 export function installedItem(id: string): Installed | null {
   return validId(id) ? current(id)?.entries[id] ?? null : null
 }
-export function hasHolidaySet(): boolean { return !!installedItem(bundle) }
+// Pro 版已内置全部 14 套节日主题，免口令免下载直接可用
+export function hasHolidaySet(): boolean { return true }
 // 更新前的“新版封面”必须来自当前目录，避免把已下载的旧图标为新版。
 export function shopPreview(id: string): string | null {
   if(!validId(id)) return null

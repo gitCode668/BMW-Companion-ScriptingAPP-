@@ -328,15 +328,15 @@ export function ProLargeWidget({
               <HolidayEnergyBar id={holiday} snapshot={snapshot} accentColor={accentColor} appearance={appearance} width={176} />
               <Spacer minLength={1} />
               <HStack spacing={6}>
-                {metricCell("car.2.fill", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
+                {metricCell("gauge.with.dots.needle.67percent", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
                 {metricCell(consIcon, recentCons)}
               </HStack>
             </>
           ) : (
             <>
               <HStack spacing={6}>
-                {metricCell("car.2.fill", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
-                {metricCell("map.fill", snapshot.energy.rangeKm != null ? `${snapshot.energy.rangeKm}` : "—", "km")}
+                {metricCell("gauge.with.dots.needle.67percent", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
+                {metricCell("map", snapshot.energy.rangeKm != null ? `${snapshot.energy.rangeKm}` : "—", "km")}
               </HStack>
               <Spacer minLength={1} />
               <HStack spacing={6}>
@@ -390,7 +390,7 @@ export function ProLargeWidget({
               return (
                 <VStack key={`${svc.name}-${idx}`} spacing={0} frame={{ maxWidth: Infinity, alignment: "leading" }}>
                   <HStack spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                    <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 11 }} />
+                    <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
                     <VStack alignment="leading" spacing={0}>
                       <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.8}>{svc.name}</Text>
                       <Text font={7.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.65}>{svc.detail}</Text>
@@ -413,14 +413,15 @@ export function ProLargeWidget({
 
       <Spacer minLength={0} />
 
-      {/* 底部整行：车辆大图 + 车况全正常时背景 ALL GOOD 水印（无地图） */}
+      {/* 底部整行：车辆大图 + 车况全正常时背景 ALL GOOD（对齐原版中号加粗黑/白风格） */}
       <ZStack frame={{ maxWidth: Infinity, maxHeight: carMaxHeight }}>
         {showAllGood ? (
           <Text
-            font={28}
+            font={34}
             fontWeight="bold"
             lineLimit={2}
-            opacity={hasTheme ? 0.22 : 0.16}
+            foregroundStyle={labelColor}
+            opacity={hasTheme ? 0.9 : 1}
             padding={{ leading: 2, top: 2 }}
             frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "topLeading" }}
           >

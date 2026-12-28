@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.41"
+export const CURRENT_VERSION = "0.6.43"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,22 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.43",
+    title: "独立命名：BMW MINI 小助手 Pro",
+    notes: [
+      "脚本展示名称更新为「BMW MINI 小助手 Pro」（英文 BMW MINI Linker Pro），与原版清晰区分，不再混淆。",
+    ],
+  },
+  {
+    version: "0.6.42",
+    title: "大号组件细节打磨：ALL GOOD、图标对齐、默认原图清晰度",
+    notes: [
+      "放大并还原大号组件 ALL GOOD 字体样式与纯黑/纯白高对比配色，与中号组件保持一致。",
+      "左侧总里程、续航图标统一为原版仪表盘与线性地图风格；放宽右侧 CBS 图标列宽，制动液图标完整显示。",
+      "图片清晰度默认设为「原图」，并确保 14 套内置节日主题开箱直接可切换。",
+    ],
+  },
   {
     version: "0.6.41",
     title: "Pro 大号组件升级：ALL GOOD 水印、内置 14 套节日主题 & 新版大号预览",
