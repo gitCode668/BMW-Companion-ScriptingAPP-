@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.50"
+export const CURRENT_VERSION = "0.6.51"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,14 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.51",
+    title: "对齐 MyBMW 完整 CBS 请求头，解决接口返回空明细",
+    notes: [
+      "参照宝马小组件(3) 补齐 /eadrax-seamlead/api/v1/demands 所需的完整请求头（x-correlation-id / BMW-Session-ID / x-identity-provider / bmw-units-preferences / x-raw-locale / bmw-timezone-offset / bmw-head-unit-type: MGU）。",
+      "支持三档策略自动回退与多字段解析，并输出失败日志便于排查。",
+    ],
+  },
   {
     version: "0.6.50",
     title: "彻底修复大号右侧 CBS 保养明细只显示单行的问题",

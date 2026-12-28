@@ -601,37 +601,65 @@ export interface MaintenanceItem {
 }
 
 // 拉取保养计划（CBS）：eadrax-seamlead/api/v1/demands 的 cbs 数组
-// 双策略兼容：先按原版标准请求头拉取（适配 ID8/ID9 等新车机），若返回为空或报错则自动补 bmw-head-unit-type: MGU 重试（适配 ID7/MGU）
+// 对齐官方 MyBMW App 完整请求头（参考 宝马小组件(3) 实测配置：correlation-id / session-id / units / locale / MGU），
+// 并保留无 head-unit-type 与精简头回退，兼容各代车机（ID7/ID8/ID8.5/ID9）
 async function fetchMaintenance(
   session: BMWSessionSecrets,
   vin: string,
   brand: "BMW" | "MINI",
 ): Promise<MaintenanceItem[]> {
   const parseList = (res: any): MaintenanceItem[] => {
-    const raw = Array.isArray(res?.cbs) ? res.cbs : (Array.isArray(res?.demands?.cbs) ? res.demands.cbs : [])
+    const raw = Array.isArray(res?.cbs) ? res.cbs
+      : Array.isArray(res?.demands?.cbs) ? res.demands.cbs
+      : Array.isArray(res?.data?.cbs) ? res.data.cbs
+      : Array.isArray(res?.requiredServices) ? res.requiredServices
+      : []
     return raw.map((item: Record<string, any>) => ({
       type: typeof item.type === "string" ? item.type : "",
-      name: typeof item.name === "string" ? item.name : item.type,
-      dateTime: typeof item.dateTime === "string" ? item.dateTime : undefined,
-      mileageKm: finiteNumber(item.mileage),
+      name: typeof item.name === "string" ? item.name : (typeof item.title === "string" ? item.title : item.type),
+      dateTime: typeof item.dateTime === "string" ? item.dateTime : (typeof item.dueDate === "string" ? item.dueDate : undefined),
+      mileageKm: finiteNumber(item.mileage) ?? finiteNumber(item.mileageKm) ?? finiteNumber(item.remainingMileage),
       status: typeof item.status === "string" ? item.status : "",
       description: typeof item.description === "string" ? item.description : undefined,
     }))
   }
+  const corrId = uuidv4()
+  const sessionId = uuidv4()
   const baseHeaders: Record<string, string> = {
     authorization: `Bearer ${session.accessToken}`,
     "bmw-vin": vin,
     "x-user-agent": brandUserAgent(brand),
   }
-  for (const extra of [{}, { "bmw-head-unit-type": "MGU" }] as Array<Record<string, string>>) {
+  const fullHeaders: Record<string, string> = {
+    ...baseHeaders,
+    "x-correlation-id": corrId,
+    "BMW-Correlation-Id": corrId,
+    "BMW-Session-ID": sessionId,
+    "x-identity-provider": "gcdm",
+    "x-cluster-use-mock": "never",
+    "x-raw-locale": "zh-Hans-CN",
+    "bmw-timezone-offset": "+08:00",
+    "bmw-units-preferences": "d=KM;v=L;p=B;ec=KWH100KM;fc=L100KM;em=GKM;",
+    "bmw-request-source": "byod",
+    "bmw-is-demo-mode-active": "false",
+    "24-hour-format": "false",
+  }
+  const strategies: Array<Record<string, string>> = [
+    baseHeaders,
+    { ...fullHeaders, "bmw-head-unit-type": "MGU" },
+    fullHeaders,
+  ]
+  for (const headers of strategies) {
     try {
-      const response = await requestJSON<{ cbs?: Array<Record<string, any>>; demands?: { cbs?: Array<Record<string, any>> } }>(
+      const response = await requestJSON<Record<string, any>>(
         "/eadrax-seamlead/api/v1/demands",
-        { method: "GET", headers: { ...baseHeaders, ...extra } },
+        { method: "GET", headers },
       )
       const list = parseList(response)
       if (list.length > 0) return list
-    } catch {}
+    } catch (err) {
+      console.warn("CBS demands attempt failed:", err instanceof Error ? err.message : String(err))
+    }
   }
   return []
 }
