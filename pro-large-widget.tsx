@@ -433,23 +433,21 @@ export function ProLargeWidget({
             </>
           ) : null}
           {services.length > 0 ? (
-            services.map((svc, idx) => {
+            services.flatMap((svc, idx) => {
               const stIcon = svc.level === "ok" ? "checkmark.circle" : (svc.level === "warn" ? "exclamationmark.circle" : "xmark.circle")
               const stColor = svc.level === "ok" ? okColor : (svc.level === "warn" ? warnColor : dangerColor)
-              return (
-                <>
-                  <HStack key={`${svc.name}-${idx}`} spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
-                    <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
-                    <VStack alignment="leading" spacing={0}>
-                      <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.8}>{svc.name}</Text>
-                      <Text font={7.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.65}>{svc.detail}</Text>
-                    </VStack>
-                    <Spacer minLength={0} />
-                    <Image systemName={stIcon} font={11} foregroundStyle={stColor} />
-                  </HStack>
-                  {idx < services.length - 1 ? <Spacer minLength={0} /> : null}
-                </>
+              const row = (
+                <HStack key={`cbs-${svc.key}-${idx}`} spacing={3} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+                  <Image systemName={svc.icon} font={9.5} foregroundStyle={secColor} frame={{ width: 16 }} />
+                  <VStack alignment="leading" spacing={0}>
+                    <Text font={9.5} fontWeight="semibold" lineLimit={1} minScaleFactor={0.8}>{svc.name}</Text>
+                    <Text font={7.5} foregroundStyle={secColor} lineLimit={1} minScaleFactor={0.65}>{svc.detail}</Text>
+                  </VStack>
+                  <Spacer minLength={0} />
+                  <Image systemName={stIcon} font={11} foregroundStyle={stColor} />
+                </HStack>
               )
+              return idx < services.length - 1 ? [row, <Spacer key={`cbs-sp-${idx}`} minLength={0} />] : [row]
             })
           ) : (
             <HStack spacing={4}>

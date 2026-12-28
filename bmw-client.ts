@@ -623,7 +623,7 @@ async function fetchMaintenance(
     "bmw-vin": vin,
     "x-user-agent": brandUserAgent(brand),
   }
-  for (const extra of [{}, { "bmw-head-unit-type": "MGU" }] as Array<Record<string, string>>) {
+  for (const extra of [{ "bmw-head-unit-type": "MGU" }, {}] as Array<Record<string, string>>) {
     try {
       const response = await requestJSON<{ cbs?: Array<Record<string, any>>; demands?: { cbs?: Array<Record<string, any>> } }>(
         "/eadrax-seamlead/api/v1/demands",

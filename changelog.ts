@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.48"
+export const CURRENT_VERSION = "0.6.49"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,15 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.49",
+    title: "彻底修复右侧 CBS 保养明细偶发丢失回退为“状态良好”的问题",
+    notes: [
+      "优先使用已验证可用的 MGU 头直接拉取 CBS 保养明细，减少二次请求超时。",
+      "本地快照保存时增加 CBS 明细防丢失兜底：单次刷新保养接口超时不会清空上次明细。",
+      "右侧 CBS 列表改用 flatMap 平铺带 key 渲染，避免空 Fragment 在组件引擎里被跳过。",
+    ],
+  },
   {
     version: "0.6.48",
     title: "修复大号右侧底盘行挤掉下方 CBS 列表的问题",

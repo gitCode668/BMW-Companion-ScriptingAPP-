@@ -193,11 +193,19 @@ export function saveConnectedSnapshot(snapshot: VehicleSnapshot): VehicleSnapsho
   if (!isValidSnapshot(snapshot) || snapshot.source !== "network") {
     throw new Error("CONNECTED_SNAPSHOT_INVALID")
   }
+  // 若本次刷新中 CBS 保养接口偶发超时返回空，保留同车辆上一次已拉取到的 CBS 明细，避免丢失明细回退为“状态良好”
+  const prevShared = networkSnapshot(true)
+  const prevLocal = networkSnapshot(false)
+  const prevSame = (prevShared && sameVehicle(snapshot, prevShared) && prevShared.maintenance?.length ? prevShared : null)
+    ?? (prevLocal && sameVehicle(snapshot, prevLocal) && prevLocal.maintenance?.length ? prevLocal : null)
+  const enriched: VehicleSnapshot = !snapshot.maintenance?.length && prevSame?.maintenance?.length
+    ? { ...snapshot, maintenance: prevSame.maintenance }
+    : snapshot
   // 组件只更新共享域。慢请求完成时，不把同一辆车较新的车况覆盖掉。
   const widget = Script.env === "widget"
-  const local = widget ? snapshot : newerForVehicle(snapshot, networkSnapshot(false))
+  const local = widget ? enriched : newerForVehicle(enriched, prevLocal)
   if (!widget && Storage.set(NETWORK_SNAPSHOT_KEY, local) === false) throw new Error("LOCAL_SNAPSHOT_WRITE_FAILED")
-  const current = newerForVehicle(local, networkSnapshot(true))
+  const current = newerForVehicle(local, prevShared)
   if (current !== local) return current
   if (Storage.set(WIDGET_SNAPSHOT_KEY, local, SHARED) === false) throw new Error("WIDGET_SNAPSHOT_WRITE_FAILED")
   return local
