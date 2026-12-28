@@ -82,6 +82,13 @@ export function makeDemoSnapshot(now = new Date()): VehicleSnapshot {
       observedAt: observedAt.toISOString(),
     },
     checks: [],
+    maintenance: [
+      { type: "OIL", name: "发动机机油", dateTime: "2027-07-01T00:00:00.000Z", mileageKm: 13000, status: "OK" },
+      { type: "BRAKE_FLUID", name: "制动液", dateTime: "2027-12-01T00:00:00.000Z", status: "OK" },
+      { type: "VEHICLE_CHECK", name: "车辆检查", dateTime: "2029-07-01T00:00:00.000Z", mileageKm: 39000, status: "OK" },
+      { type: "STATUTORY_EXHAUST_INSPECTION", name: "排放检测", dateTime: "2062-12-01T00:00:00.000Z", status: "OK" },
+      { type: "TIRE_WEAR_REAR", name: "后胎保养", status: "OK" },
+    ],
     vehicleObservedAt: observedAt.toISOString(),
     fetchedAt: now.toISOString(),
     cachedAt: now.toISOString(),

@@ -38,6 +38,15 @@ export interface VehicleCheck {
   detail?: string
 }
 
+export interface MaintenanceService {
+  type: string
+  name?: string
+  dateTime?: string
+  mileageKm?: number
+  status: string
+  description?: string
+}
+
 export interface VehicleSnapshot {
   schemaVersion: 1
   localVehicleId: string
@@ -118,6 +127,7 @@ export interface VehicleSnapshot {
     observedAt?: string
   }
   checks: VehicleCheck[]
+  maintenance?: MaintenanceService[]
   vehicleObservedAt?: string
   fetchedAt: string
   cachedAt: string

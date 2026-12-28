@@ -158,7 +158,17 @@ export function doorWindowDetails(snapshot: VehicleSnapshot) {
 
 export function doorWindowStatus(snapshot: VehicleSnapshot): { safe: boolean; text: string; unknown?: boolean } {
   const { doors, windows } = doorWindowDetails(snapshot)
-  const messages = [doors.message, windows.message].filter(Boolean)
+  const a = snapshot.access
+  // 天窗 / 后备箱 / 引擎盖：仅明确上报为 "open" 时才预警；无此配置或状态为 "unknown" 时静默兜底忽略
+  const extraOpen: string[] = []
+  if (a.roof === "open") extraOpen.push("天窗")
+  if (a.trunk === "open") extraOpen.push("后备箱")
+  if (a.hood === "open") extraOpen.push("引擎盖")
+  const extraMsg = extraOpen.length === 1
+    ? `${extraOpen[0]}未关闭`
+    : extraOpen.length > 1 ? `${extraOpen.join("/")}未关闭` : null
+
+  const messages = [doors.message, windows.message, extraMsg].filter(Boolean)
   if (messages.length) return { safe: false, text: messages.join(" · ") }
   if (doors.state === "unknown" || windows.state === "unknown") {
     const none = !doors.parts && !windows.parts && doors.state === "unknown" && windows.state === "unknown"

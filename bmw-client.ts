@@ -576,37 +576,43 @@ export interface MaintenanceItem {
   dateTime?: string
   mileageKm?: number
   status: string
+  description?: string
 }
 
 // 拉取保养计划（CBS）：eadrax-seamlead/api/v1/demands 的 cbs 数组
+// 双策略兼容：先按原版标准请求头拉取（适配 ID8/ID9 等新车机），若返回为空或报错则自动补 bmw-head-unit-type: MGU 重试（适配 ID7/MGU）
 async function fetchMaintenance(
   session: BMWSessionSecrets,
   vin: string,
   brand: "BMW" | "MINI",
 ): Promise<MaintenanceItem[]> {
-  try {
-    const response = await requestJSON<{ cbs?: Array<Record<string, any>> }>(
-      "/eadrax-seamlead/api/v1/demands",
-      {
-        method: "GET",
-        headers: {
-          authorization: `Bearer ${session.accessToken}`,
-          "bmw-vin": vin,
-          "x-user-agent": brandUserAgent(brand),
-        },
-      },
-    )
-    const cbs = Array.isArray(response?.cbs) ? response.cbs : []
-    return cbs.map(item => ({
+  const parseList = (res: any): MaintenanceItem[] => {
+    const raw = Array.isArray(res?.cbs) ? res.cbs : (Array.isArray(res?.demands?.cbs) ? res.demands.cbs : [])
+    return raw.map((item: Record<string, any>) => ({
       type: typeof item.type === "string" ? item.type : "",
       name: typeof item.name === "string" ? item.name : item.type,
       dateTime: typeof item.dateTime === "string" ? item.dateTime : undefined,
       mileageKm: finiteNumber(item.mileage),
       status: typeof item.status === "string" ? item.status : "",
+      description: typeof item.description === "string" ? item.description : undefined,
     }))
-  } catch {
-    return []
   }
+  const baseHeaders: Record<string, string> = {
+    authorization: `Bearer ${session.accessToken}`,
+    "bmw-vin": vin,
+    "x-user-agent": brandUserAgent(brand),
+  }
+  for (const extra of [{}, { "bmw-head-unit-type": "MGU" }] as Array<Record<string, string>>) {
+    try {
+      const response = await requestJSON<{ cbs?: Array<Record<string, any>>; demands?: { cbs?: Array<Record<string, any>> } }>(
+        "/eadrax-seamlead/api/v1/demands",
+        { method: "GET", headers: { ...baseHeaders, ...extra } },
+      )
+      const list = parseList(response)
+      if (list.length > 0) return list
+    } catch {}
+  }
+  return []
 }
 
 // 把「需要保养/已到期」的 CBS 保养项转成「需要关注」条目：
@@ -860,8 +866,23 @@ export async function fetchFirstVehicleSnapshot(
     // 保留接口状态（如 TripHistoryNotActive），界面据此给出更明确的提示
     snapshot.energy.consumptionStatus = consumption.status
   }
+  // 保存完整 CBS 保养计划供大号组件展示（demands 为空时回退 state.requiredServices）
+  const fallbackReq = Array.isArray(stateResponse.state?.requiredServices)
+    ? (stateResponse.state.requiredServices as Array<Record<string, any>>).map(item => ({
+        type: typeof item.type === "string" ? item.type : "",
+        name: typeof item.name === "string" ? item.name : item.type,
+        dateTime: typeof item.dateTime === "string" ? item.dateTime : undefined,
+        mileageKm: finiteNumber(item.mileage),
+        status: typeof item.status === "string" ? item.status : "OK",
+        description: typeof item.description === "string" ? item.description : undefined,
+      }))
+    : []
+  const effectiveMaintenance = maintenance.length > 0 ? maintenance : fallbackReq
+  if (effectiveMaintenance.length > 0) {
+    snapshot.maintenance = effectiveMaintenance
+  }
   // 保养提醒：即将到期/已到期的 CBS 保养项加入「需要关注」
-  const maintenanceChecks = buildMaintenanceChecks(maintenance)
+  const maintenanceChecks = buildMaintenanceChecks(effectiveMaintenance)
   if (maintenanceChecks.length > 0) {
     snapshot.checks = [...snapshot.checks, ...maintenanceChecks]
   }
