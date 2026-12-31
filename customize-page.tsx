@@ -134,7 +134,7 @@ function savedAssetSource(image: UIImage | null, url: string): AssetSource {
 }
 
 type AppearanceSettings = Pick<CompanionSettings,
-  "alwaysDarkBackground" | "holidayThemesEnabled" | "holidayThemesAutomatic" | "fixedHolidayTheme" | "imageQuality">
+  "alwaysDarkBackground" | "holidayThemesEnabled" | "holidayThemesAutomatic" | "fixedHolidayTheme" | "imageQuality" | "fuelDisplayMode">
 
 // 首页调色盘和设置指向同一页。只写入本次改动，返回时重新读取共享设置。
 function useWidgetAppearanceSettings(initial: AppearanceSettings, notify: () => void) {
@@ -659,6 +659,16 @@ export function CustomizePage() {
           <Text tag="compact">轻量</Text>
           <Text tag="clear">清晰</Text>
           <Text tag="original">原画</Text>
+        </Picker>
+        <Picker label={<AppearanceRow symbol="fuelpump" title="油量显示" />}
+          pickerStyle="menu" value={appearance.fuelDisplayMode ?? "both"} disabled={busy}
+          onChanged={(value: string) => {
+            if (value !== "both" && value !== "percent" && value !== "liters") return
+            persist({ fuelDisplayMode: value })
+          }}>
+          <Text tag="both">默认（升数/百分比）</Text>
+          <Text tag="percent">仅百分比</Text>
+          <Text tag="liters">仅升数</Text>
         </Picker>
         <HStack spacing={10} frame={{ maxWidth: Infinity, minHeight: 34, alignment: "leading" }}>
           <Glyph name="moon" />

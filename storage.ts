@@ -85,6 +85,7 @@ export const defaultSettings: CompanionSettings = {
   holidayThemesAutomatic: true,
   energyTypeOverrides: {},
   fuelConsumptionMode: "lastTrip",
+  fuelDisplayMode: "both",
   customCarImageUrl: "",
   customCarImageEnabled: false,
   customDisplayName: "",

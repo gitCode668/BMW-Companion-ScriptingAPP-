@@ -1,5 +1,5 @@
 // 版本号与更新日志（用于「更新展示」sheet 与设置页版本号）
-export const CURRENT_VERSION = "0.6.51"
+export const CURRENT_VERSION = "0.6.52"
 
 export interface VersionNote {
   version: string
@@ -10,6 +10,16 @@ export interface VersionNote {
 // 按新→旧排列，最多保留近 5 条（slice 兜底，超出自动截断；发版时也建议删除最旧条目）。
 // 新增版本时在顶部加一条，并把 CURRENT_VERSION 同步更新。
 export const CHANGELOG: VersionNote[] = [
+  {
+    version: "0.6.52",
+    title: "轻量化升级：按需加载、文字贴边阴影、上报时间、油量切换与界面净化",
+    notes: [
+      "小组件按需加载图片与背景，减少无用车图与壁纸解码，降低内存占用。",
+      "节日主题、商店主题与自定义相册壁纸自动增加文字贴边细阴影，提升复杂底图可读性（纯色背景保持零阴影）。",
+      "首页顶部新增「车辆上报时间」，一眼区分车端上报与组件刷新；外观页新增「油量显示」切换（升数/百分比、仅百分比、仅升数）。",
+      "移除首页底部打赏入口、连接页加群横幅，以及「关于」页与更新日志里的无关群号和 Gitee 迁移横幅。",
+    ],
+  },
   {
     version: "0.6.51",
     title: "对齐 MyBMW 完整 CBS 请求头，解决接口返回空明细",

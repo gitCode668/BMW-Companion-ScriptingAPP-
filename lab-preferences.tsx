@@ -1,4 +1,4 @@
-import { Button, HStack, Image, Link, NavigationLink, Picker, Rectangle, Script, ScrollView,
+import { Button, HStack, Image, NavigationLink, Picker, Rectangle, ScrollView,
   Section, Spacer, SVG, Text, VStack, Widget, useMemo, useState, useColorScheme, LazyVStack } from "scripting"
 import { WidgetFeedbackPage } from "./widget-feedback-page"
 import { ConnectionPage } from "./connection-page"
@@ -10,7 +10,7 @@ import { DEFAULT_LOW_BAR, LOW_BAR_CHOICES, lowBarFor } from "./domain"
 import { loadSettings, loadSnapshot, saveSettings } from "./storage"
 import { reloadAfterSync, traceFailure } from "./widget-sync"
 
-import { carGroupURL, FormList, useLook, GroupTitle, Glyph, SectionSurface } from "./lab-visual"
+import { FormList, useLook, GroupTitle, Glyph, SectionSurface } from "./lab-visual"
 
 const choices = [
   { id:"A", title:"爱车总览", detail:"大幅车图，下方显示续航和车况。" },
@@ -173,71 +173,16 @@ function AboutPage() {
     <Section>
       <VStack spacing={6} padding={{vertical:17}} frame={{maxWidth:Infinity}} listRowBackground={<SectionSurface/>}>
         <Image systemName="car.2.fill" foregroundStyle={ui.accent} font={36} padding={{bottom:5}} accessibilityHidden/>
-        <Text font="title2" fontWeight="semibold" foregroundStyle={ui.ink}>BMW MINI Linker</Text>
+        <Text font="title2" fontWeight="semibold" foregroundStyle={ui.ink}>BMW MINI 小助手 Pro</Text>
         <Text font="subheadline" foregroundStyle={ui.muted}>版本 {CURRENT_VERSION}</Text>
       </VStack>
       <Button title="查看更新日志" systemImage="clock.arrow.circlepath" action={()=>setVisible(true)}/>
     </Section>
-    <Section footer={<Text font="footnote">脚本和主题均免费，仅供个人学习交流。请勿用于商业用途。如遇售卖，请及时投诉。</Text>}>
-      <HStack spacing={11}><Glyph name="person.circle"/><Text>作者</Text><Spacer/><Text foregroundStyle={ui.muted}>@厦门硬骨头</Text></HStack>
-      <Link url={carGroupURL}>
-        <HStack spacing={11}><Glyph name="person.2"/><Text foregroundStyle={ui.ink}>加入车友群</Text><Spacer/>
-          <Text font="subheadline" foregroundStyle={ui.muted}>QQ 81243329</Text>
-          <Image systemName="arrow.up.right" font="footnote"/>
-        </HStack>
-      </Link>
-    </Section>
   </FormList>
-}
-
-// 仅 GitHub 过渡版使用。远程资源由 Scripting 在用户确认导入后管理。
-const giteeZip = "https://gitee.com/zy5120/bmw-mini-linker/releases/download/stable/BMW-MINI-Linker.zip"
-const installURL = "https://www.scripting.fun/import_scripts/?urls=" + encodeURIComponent(JSON.stringify([giteeZip]))
-
-function UpgradeNotice() {
-  const ui = useLook()
-  const [status, setStatus] = useState<"idle" | "opening" | "failed" | "copied" | "manual">("idle")
-  const openUpdate = async () => {
-    if (status === "opening") return
-    setStatus("opening")
-    // 优先尝试外部 Safari，不支持专用协议时交给系统默认浏览器。
-    for (const url of ["x-safari-" + installURL, installURL]) {
-      try {
-        if (await Safari.openURL(url)) {
-          setStatus("idle")
-          return
-        }
-      } catch {}
-    }
-    setStatus("failed")
-  }
-  const copySource = async () => {
-    try {
-      if (typeof Pasteboard !== "undefined") await Pasteboard.setString(giteeZip)
-      else await Clipboard.copyText(giteeZip)
-      setStatus("copied")
-    } catch { setStatus("manual") }
-  }
-  return <VStack alignment="leading" spacing={10} padding={16}
-    frame={{maxWidth:Infinity,alignment:"leading"}} background={ui.hero} clipShape={ui.shape}>
-    <Text font="headline" foregroundStyle={ui.ink}>请切换到 Gitee 接收后续更新</Text>
-    <Text font="subheadline" foregroundStyle={ui.ink}>这是 GitHub 最后一版。请允许网页打开 Scripting，确认更新原来的 BMW MINI Linker，无需删除脚本。</Text>
-    <Button title="用 Safari 更新" systemImage="safari" buttonStyle="borderedProminent"
-      action={openUpdate} disabled={status === "opening"} frame={{minHeight:44}}/>
-    {status === "failed" ? <Text font="subheadline" foregroundStyle={ui.warning}>未能打开更新页，请复制下方地址手动更新。</Text> : null}
-    <Button title="复制 Gitee 更新地址" systemImage="doc.on.doc" action={copySource}
-      disabled={status === "opening"} frame={{minHeight:44}}/>
-    {status === "manual" ? <Text font="footnote" foregroundStyle={ui.ink} textSelection>{giteeZip}</Text> : null}
-    <Text font="footnote" foregroundStyle={ui.muted}>{status === "copied" ? "已复制。在 Scripting 里长按小助手 → 远程资源，粘贴地址并更新。" :
-      status === "manual" ? "请长按复制上方地址，在小助手的「远程资源」中粘贴并更新。" :
-      "版本号可能相同。更新后长按小助手 → 远程资源，确认地址以 https://gitee.com/ 开头。若仍是 GitHub，请复制地址替换并更新。"}</Text>
-  </VStack>
 }
 
 export function UpdateSheet({ notes,onClose }: { notes: VersionNote[]; onClose:()=>void }) {
   const ui=useLook()
-  let migrated = false
-  try { migrated = Script.metadata?.remoteResource?.url?.split(/[?#]/)[0] === giteeZip } catch {}
   return (
     <VStack spacing={0} tint={ui.accent} presentationBackground={ui.background}
       frame={{ maxWidth: Infinity, maxHeight: Infinity, alignment: "top" }}
@@ -252,10 +197,9 @@ export function UpdateSheet({ notes,onClose }: { notes: VersionNote[]; onClose:(
       <ScrollView frame={{maxWidth:Infinity,maxHeight:Infinity}}>
         <VStack spacing={0} frame={{maxWidth:Infinity}}>
         <LazyVStack alignment="leading" spacing={14} padding={{horizontal:16, top:8, bottom:24}} frame={{maxWidth:640}}>
-          {migrated ? null : <UpgradeNotice/>}
           {notes.map((note,position) => (
             <VStack key={note.version} alignment="leading" spacing={9} padding={16}
-              frame={{maxWidth:Infinity,alignment:"leading"}} background={migrated && position===0?ui.hero:ui.panel} clipShape={ui.shape}>
+              frame={{maxWidth:Infinity,alignment:"leading"}} background={position===0?ui.hero:ui.panel} clipShape={ui.shape}>
               <Text font="footnote" fontWeight="semibold" foregroundStyle={ui.accent}>版本 {note.version}</Text>
               <Text font="headline">{note.title}</Text>
               {note.notes.map((line, index) => (

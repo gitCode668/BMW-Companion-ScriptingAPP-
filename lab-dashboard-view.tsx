@@ -22,7 +22,9 @@ export function DashboardHeader({snapshot, data, style, width=328, logoKey, dest
   const title = identity.displayName || identity.model || "我的车辆"
   const sub = [data.plate, snapshot.source==="fixture"&&!title.includes("演示")?"演示数据":"",
     snapshot.source==="legacy"?"历史数据":""].filter(Boolean).join(" · ")
-  const label=refreshing ? "正在同步" : data.sync
+  const syncLabel = refreshing ? "正在同步" : data.sync
+  const reportLabel = !refreshing && data.report ? `车辆 ${data.report} 上报` : ""
+  const label = [syncLabel, reportLabel].filter(Boolean).join(" · ")
   return <VStack alignment="leading" spacing={4}>
     <NavigationLink destination={destination} buttonStyle="plain" accessibilityHint="切换车辆或管理连接">
       <HStack spacing={width<275?6:10} frame={{maxWidth:Infinity,minHeight:44,alignment:"leading"}} contentShape="rect">

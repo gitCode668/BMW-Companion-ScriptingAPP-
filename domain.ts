@@ -140,6 +140,7 @@ export type WallpaperKind = "none" | "photo" | "color"
 
 export type ImageQuality = "compact" | "clear" | "original"
 export type WidgetAppearance = "system" | "light" | "dark"
+export type FuelDisplayMode = "both" | "percent" | "liters"
 
 export interface CompanionSettings {
   schemaVersion: 1
@@ -173,6 +174,8 @@ export interface CompanionSettings {
   groupBannerDismissedDate?: string
   // 油耗显示：选择显示的类别（上次行程 / 本月平均）
   fuelConsumptionMode?: "lastTrip" | "monthly"
+  // 油量显示方式：默认（升数/百分比）/ 仅百分比 / 仅升数
+  fuelDisplayMode?: FuelDisplayMode
   // 大号组件最后一次生成的地图经纬度（用于位置跳变检测，更新时回写）
   lastMapLocationLat?: number
   lastMapLocationLng?: number

@@ -12,7 +12,6 @@ import { prepareToday } from "./holiday-window"
 import { syncSchedules } from "./holiday-sync"
 import { holidayMode } from "./holiday-themes"
 import { checkOfficialCarImage, loadCachedCarImage } from "./bmw-client"
-import { CoffeeFooter } from "./coffee-card"
 import { dashboardData, homeStyle } from "./lab-dashboard"
 import { DashboardAlerts, DashboardChecks, DashboardDetails, DashboardHeader, DashboardHero, colorsFor, surface } from "./lab-dashboard-view"
 import { instrumentGlow, pageSurface, warning } from "./lab-visual"
@@ -226,7 +225,6 @@ function DashboardPage() {
                   {summary}
                 </HStack>:<>{overview}{summary}</>}
                 {sparse ? <Spacer minLength={0}/> : null}
-                <CoffeeFooter />
               </VStack>
             </VStack>
           </ScrollView>

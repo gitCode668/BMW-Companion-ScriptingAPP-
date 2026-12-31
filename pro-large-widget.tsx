@@ -12,7 +12,7 @@ import {
   VStack,
   ZStack,
 } from "scripting"
-import type { MaintenanceService, TireState, VehicleSnapshot, WidgetAppearance } from "./domain"
+import type { FuelDisplayMode, MaintenanceService, TireState, VehicleSnapshot, WidgetAppearance } from "./domain"
 import type { HolidayId } from "./holiday-calendar"
 import { HOLIDAYS } from "./holiday-themes"
 import { meterSVG } from "./holiday-meter"
@@ -57,13 +57,16 @@ function formatCompactAddress(raw?: string): string {
   return stripped.length >= 4 ? stripped : text
 }
 
-function largeFuelText(snapshot: VehicleSnapshot): string {
+function largeFuelText(snapshot: VehicleSnapshot, mode: FuelDisplayMode = "both"): string {
   const e = snapshot.energy
   const pctValue = e.type === "electric" ? batteryPercentOf(snapshot)
     : e.type === "fuel" ? fuelPercentOf(snapshot)
     : primaryEnergyPercent(snapshot)
   const pct = pctValue != null ? `${Math.round(pctValue)}%` : ""
   const liters = e.remainingLiters != null ? `${Math.round(e.remainingLiters)}L` : ""
+  if (e.type === "electric") return pct || "—"
+  if (mode === "percent") return pct || liters || "—"
+  if (mode === "liters") return liters || pct || "—"
   if (liters && pct) return `${liters}/${pct}`
   return pct || liters || "—"
 }
@@ -141,8 +144,8 @@ function formatCbsService(item: MaintenanceService): {
   return { key, name: meta.name, icon: meta.icon, detail, level, order }
 }
 
-function HolidayEnergyBar({ id, snapshot, accentColor, appearance, width = 156 }: {
-  id: HolidayId; snapshot: VehicleSnapshot; accentColor: any; appearance: WidgetAppearance; width?: number
+function HolidayEnergyBar({ id, snapshot, accentColor, appearance, fuelMode, width = 156 }: {
+  id: HolidayId; snapshot: VehicleSnapshot; accentColor: any; appearance: WidgetAppearance; fuelMode?: FuelDisplayMode; width?: number
 }) {
   const pct = primaryEnergyPercent(snapshot)
   const energy = pct == null ? undefined : Math.round(pct)
@@ -161,7 +164,7 @@ function HolidayEnergyBar({ id, snapshot, accentColor, appearance, width = 156 }
         <Spacer minLength={0} />
         <Image systemName={icon} font={10} foregroundStyle={accentColor} />
         <Text font={12} fontWeight="semibold" minScaleFactor={0.58} lineLimit={1}>
-          {largeFuelText(snapshot)}
+          {largeFuelText(snapshot, fuelMode)}
         </Text>
       </HStack>
       {code ? (
@@ -323,6 +326,19 @@ export function ProLargeWidget({
   }
 
   const hasBgImage = !!(themePanel?.path || builtInHolidayImg || customPhoto)
+  // 复杂背景（节日壁纸 / 商店主题图 / 自定义相册壁纸）文字贴边细阴影，提升可读性，纯色背景保持零阴影
+  const edgeShadow = hasBgImage
+    ? {
+        color: (hasShopTheme
+          ? (darkTheme ? "rgba(0,0,0,0.72)" : "rgba(255,255,255,0.82)")
+          : customPhoto
+            ? "rgba(0,0,0,0.72)"
+            : adaptiveVal(appearance, "rgba(255,255,255,0.82)", "rgba(0,0,0,0.72)")) as any,
+        radius: 1.5,
+        x: 0,
+        y: 0.5,
+      }
+    : undefined
   const rootProps = nested ? {} : {
     widgetURL: style.widgetURL,
     widgetBackground: hasBgImage
@@ -348,7 +364,7 @@ export function ProLargeWidget({
       foregroundStyle={labelColor}
     >
       {/* 顶部独占一行：车辆名称 + 节日问候 + 车牌 + 锁车 + 品牌标 */}
-      <HStack spacing={6} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+      <HStack spacing={6} frame={{ maxWidth: Infinity, alignment: "leading" }} shadow={edgeShadow}>
         <Text font={19} fontWeight="bold" lineLimit={1} minScaleFactor={0.6}>
           {snapshot.identity.displayName}
         </Text>
@@ -376,10 +392,10 @@ export function ProLargeWidget({
 
       {/* 中间左右两栏：58:42 动态等高对齐 */}
       <HStack alignment="top" spacing={8} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }}>
-        <VStack alignment="leading" spacing={0} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }}>
+        <VStack alignment="leading" spacing={0} frame={{ maxWidth: Infinity, height: midHeight, alignment: "topLeading" }} shadow={edgeShadow}>
           {holiday ? (
             <>
-              <HolidayEnergyBar id={holiday} snapshot={snapshot} accentColor={accentColor} appearance={appearance} width={156} />
+              <HolidayEnergyBar id={holiday} snapshot={snapshot} accentColor={accentColor} appearance={appearance} fuelMode={settings.fuelDisplayMode} width={156} />
               <Spacer minLength={1} />
               <HStack spacing={6}>
                 {metricCell("gauge.with.dots.needle.67percent", snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}` : "—", "km")}
@@ -394,7 +410,7 @@ export function ProLargeWidget({
               </HStack>
               <Spacer minLength={1} />
               <HStack spacing={6}>
-                {metricCell(energyIconName, largeFuelText(snapshot))}
+                {metricCell(energyIconName, largeFuelText(snapshot, settings.fuelDisplayMode))}
                 {metricCell(consIcon, recentCons)}
               </HStack>
             </>

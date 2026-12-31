@@ -9,7 +9,7 @@ import {
   VStack,
   ZStack,
 } from "scripting"
-import type { CompanionSettings, VehicleSnapshot, WallpaperKind, WidgetAppearance } from "./domain"
+import type { CompanionSettings, FuelDisplayMode, VehicleSnapshot, WallpaperKind, WidgetAppearance } from "./domain"
 import type { HolidayId } from "./holiday-calendar"
 import { HOLIDAYS } from "./holiday-themes"
 import type { WallpaperVariant } from "./assets"
@@ -125,10 +125,23 @@ export function dashboardStyle({
     return darkColor("label")
   }
 
+  function textShadow(): { color: any; radius: number; x: number; y: number } | undefined {
+    if (kind === "photo") return { color: "rgba(0,0,0,0.72)", radius: 1.5, x: 0, y: 0.5 }
+    if (hStyle) {
+      return {
+        color: holidayAdaptive("rgba(255,255,255,0.82)", "rgba(0,0,0,0.72)"),
+        radius: 1.5,
+        x: 0,
+        y: 0.5,
+      }
+    }
+    return undefined
+  }
+
   return {
     settings, failed, widgetURL, widgetBackground,
     widgetAccent, stateColors, warningColor, lockTint,
-    onDarkSurface, darkColor, tirePairColor,
+    onDarkSurface, darkColor, tirePairColor, textShadow,
   }
 }
 
@@ -151,16 +164,18 @@ function consumptionText(snapshot: VehicleSnapshot, settings: CompanionSettings)
   return display?.text
 }
 
-// 按车型返回“油量/电量”文本：燃油车→%，纯电车→%，混动车→L/%。
-function energySecondaryText(snapshot: VehicleSnapshot): string {
+// 按车型与用户偏好返回“油量/电量”文本：支持默认 / 仅百分比 / 仅升数。
+function energySecondaryText(snapshot: VehicleSnapshot, mode: FuelDisplayMode = "both"): string {
   const e = snapshot.energy
   const liters = e.remainingLiters != null ? `${Math.round(e.remainingLiters)}L` : ""
   const pctValue = e.type === "electric" ? batteryPercentOf(snapshot)
     : e.type === "fuel" ? fuelPercentOf(snapshot)
     : primaryEnergyPercent(snapshot)
   const percent = pctValue != null ? `${Math.round(pctValue)}%` : ""
+  if (e.type === "electric") return percent || "—"
+  if (mode === "percent") return percent || liters || "—"
+  if (mode === "liters") return liters || percent || "—"
   switch (e.type) {
-    case "electric": return percent || "—"
     case "hybrid": return liters && percent ? `${liters}/${percent}` : liters || percent || "—"
     // 燃油车剩余油量显示百分比（宝马接口升数不一定返回，百分比总能取到），升数仅作兜底
     case "fuel": return percent || liters || "—"
@@ -215,7 +230,8 @@ export function SmallWidget({ style, snapshot, car, carContent, logo, logoConten
   // 与中/大号保持一致：优先用显示名称（自定义名称已由 loadWidgetSnapshot 覆盖到 displayName）
   const model = snapshot.identity.displayName
   const rangeText = snapshot.energy.rangeKm != null ? `${snapshot.energy.rangeKm}km` : "—km"
-  const fuelText = energySecondaryText(snapshot)
+  const fuelText = energySecondaryText(snapshot, style.settings.fuelDisplayMode)
+  const edgeShadow = style.textShadow()
   return (
     <VStack
       alignment="leading"
@@ -227,13 +243,13 @@ export function SmallWidget({ style, snapshot, car, carContent, logo, logoConten
       foregroundStyle={style.darkColor("label")}
     >
       {/* 右上角保留品牌标志，行驶时下方不再重复显示汽车图标。 */}
-      <HStack spacing={4}>
+      <HStack spacing={4} shadow={edgeShadow}>
         {nameText({ value: model, paint: vehicleColors(style.settings, snapshot.vin),
           font: "title3", fontWeight: "bold", lineLimit: 1, minScaleFactor: 0.5 })}
         <Spacer minLength={0} />
         <LogoView size={20} style={style} snapshot={snapshot} logo={logo} logoContent={logoContent} />
       </HStack>
-      <HStack alignment="top" spacing={2}>
+      <HStack alignment="top" spacing={2} shadow={edgeShadow}>
         <HStack spacing={4}>
           <Image systemName={energyIcon(snapshot)} font={9} foregroundStyle={style.widgetAccent()} />
           <Text font="caption" foregroundStyle={style.darkColor("secondaryLabel")} lineLimit={1} minScaleFactor={0.7}>
@@ -307,7 +323,7 @@ export function StatusBoard({ style, snapshot, car, carContent, logo, logoConten
         : { maxWidth: Infinity, alignment: "topLeading" }}
     >
       {/* 头部：车型 + 车牌 + logo（整行） */}
-      <HStack spacing={6} frame={{ maxWidth: Infinity, alignment: "leading" }}>
+      <HStack spacing={6} frame={{ maxWidth: Infinity, alignment: "leading" }} shadow={style.textShadow()}>
         {nameText({ value: snapshot.identity.displayName, paint: vehicleColors(settings, snapshot.vin),
           font: "title3", fontWeight: "bold", lineLimit: 1, minScaleFactor: 0.6 })}
         <Spacer minLength={0} />
@@ -323,7 +339,7 @@ export function StatusBoard({ style, snapshot, car, carContent, logo, logoConten
       {/* 主体：左信息 + 右车图 */}
       <HStack spacing={12} frame={{ maxWidth: Infinity, alignment: "leading", ...heightLimit }}>
         {/* 左列：车况 + 胎压 + 定位 + 刷新时间 */}
-        <VStack alignment="leading" spacing={6} frame={{ minWidth: 138, maxWidth: 138, alignment: "topLeading", ...heightLimit }}>
+        <VStack alignment="leading" spacing={6} frame={{ minWidth: 138, maxWidth: 138, alignment: "topLeading", ...heightLimit }} shadow={style.textShadow()}>
           {/* 总里程 | 油耗 */}
           <HStack spacing={8} frame={{ maxWidth: Infinity, alignment: "leading" }}>
             <StatCard style={style} icon="gauge.with.dots.needle.67percent" value={snapshot.mileageKm != null ? `${snapshot.mileageKm.toLocaleString()}㎞` : "—"} />
@@ -332,7 +348,7 @@ export function StatusBoard({ style, snapshot, car, carContent, logo, logoConten
           {/* 续航和油量或电量 */}
           <HStack spacing={8} frame={{ maxWidth: Infinity, alignment: "leading" }}>
             <StatCard style={style} icon="map" value={snapshot.energy.rangeKm != null ? `${snapshot.energy.rangeKm}㎞` : "—㎞"} />
-            <StatCard style={style} icon={energyIcon(snapshot)} value={energySecondaryText(snapshot)} />
+            <StatCard style={style} icon={energyIcon(snapshot)} value={energySecondaryText(snapshot, settings.fuelDisplayMode)} />
           </HStack>
           {/* 第三、四行：胎压 2×2（左上=左前 / 右上=右前 / 左下=左后 / 右下=右后） */}
           {snapshot.tires ? (

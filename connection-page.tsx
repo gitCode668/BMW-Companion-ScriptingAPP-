@@ -391,17 +391,6 @@ export function ConnectionPage() {
           <HStack spacing={8}><Glyph name="lock.shield"/>
             <Text font="subheadline">登录验证与隐私</Text></HStack>}
       </Section>
-      {!groupBannerHidden ? <Section>
-        <HStack spacing={10}>
-          <Glyph name="person.3.fill"/>
-          <VStack alignment="leading" spacing={3} frame={{maxWidth:Infinity,alignment:"leading"}}>
-            <Text font="subheadline" fontWeight="semibold">车友交流群</Text>
-            <Text font="footnote" foregroundStyle={ui.muted}>在「设置 → 关于」加入。满 500 人后将制作并分享远程控制功能。</Text>
-          </VStack>
-          <Button title="" systemImage="xmark.circle.fill" action={dismissGroupBanner}
-            foregroundStyle={ui.muted} accessibilityLabel="关闭加群提示" buttonStyle="plain" frame={{minWidth:44,minHeight:44}}/>
-        </HStack>
-      </Section> : null}
     </FormList>
   )
 }

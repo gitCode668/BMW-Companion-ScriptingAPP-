@@ -307,13 +307,15 @@ async function main() {
         return {id, mode, layout:prefs.layout}
       })
     }
+    const available = snapshot.source !== "unavailable"
+    const themeCandidates = available ? candidates() : []
     let mapTimeout = false
     let mapImage: WidgetMap | null = null
-    if (needsMap) {
+    if (needsMap && available) {
       // 地图只需要配色。等地图结束后再取最终布局，避免同时持有两套主题图层。
       report?.mark("map")
       let mapMode = APPEARANCE
-      for (const choice of candidates()) {
+      for (const choice of themeCandidates) {
         const info = installedItem(choice.id)
         if (info) {
           mapMode = choice.mode === "auto" ? "system" : choice.mode
@@ -331,7 +333,7 @@ async function main() {
     let panel: ReturnType<typeof labScene> = null
     let alternate: ReturnType<typeof labScene> = null
     let holidayPanel = false
-    for (const choice of candidates()) {
+    for (const choice of themeCandidates) {
       // Pro 大号组件接近 1:1 正方形，优先取 small 1:1 主题背景图以完整铺满整卡
       const options = {...choice, small: small || isSystemLarge, large: large && !isSystemLarge, quality, adaptive: choice.mode === "auto"}
       panel = labScene({...options, probe:report?.probe})
@@ -343,10 +345,11 @@ async function main() {
       }
       if (panel) { holidayPanel = choice.id === HOLIDAY; break }
     }
-    const wallpaper = !panel && wallpaperKind === "photo"
+    // 按需加载：有主题面板或无可用车况时跳过相册壁纸与内置节日图解码，降低桌面组件内存峰值
+    const wallpaper = available && !panel && wallpaperKind === "photo"
       ? widgetWallpaperPath(small ? "small" : "wide", report?.probe, quality) : null
     const dim = Math.min(0.85, Math.max(0, settings.wallpaperDim ?? 0.35))
-    const gradient = wallpaperKind === "color"
+    const gradient = !panel && wallpaperKind === "color"
       ? wallpaperGradient(settings.wallpaperColorTop, settings.wallpaperColorBottom) : null
     report?.mark("images", {
       ...(large ? { map: privacy ? "hidden" : !snapshot.location ? "none" : mapTimeout ? "timeout" : mapImage?.kind ?? "missing" } : {}),
@@ -354,7 +357,6 @@ async function main() {
       background: systemDrawnBackground ? "system" : panel ? (holidayPanel ? "holiday" : "daily")
         : wallpaperKind === "photo" && !wallpaper ? "fallback" : wallpaperKind,
     })
-    const available = snapshot.source !== "unavailable"
     const need = panel ? sceneImages(panel) : { car:true, logo:true }
     if (alternate) {
       const other = sceneImages(alternate)
